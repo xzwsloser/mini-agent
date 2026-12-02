@@ -6,7 +6,7 @@
   <title>第 01 章：设计哲学与总体架构——Agent = Model + Harness</title>
   <script src="../assets/mermaid.min.js"></script>
   <script src="../assets/app.js?v=20261202"></script>
-  <link rel="stylesheet" href="../assets/styles.css?v=20261202">
+  <link rel="stylesheet" href="../assets/styles.css?v=20261202-2">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到正文</a>
@@ -23,7 +23,7 @@
       <button class="sidebar-close" type="button" aria-label="关闭章节目录">×</button>
       <header class="sidebar-brand">
         <a class="brand-title" id="sidebar-title" href="../index.html">Agent Harness 架构深潜</a>
-        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code</span>
+        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code · OpenCode</span>
       </header>
       <div class="sidebar-tools">
         <input id="sidebar-filter" type="search" placeholder="搜索章节" aria-label="搜索章节" aria-controls="chapter-list" autocomplete="off">
@@ -76,14 +76,66 @@
           </div>
           <figcaption><strong>图 01 导读</strong>：以无状态 LLM Engine 为核心，四套系统分别把复杂度放在了不同层级——Pi 将核心收缩到 4 个工具与透明的 JSONL 树；Codex 将边界下沉到 Rust 原生异步引擎与操作系统内核沙箱；DeepSeek Harness 用 Cordis 微内核将自身彻底插件化；Claude Code 则把策略、Hook 与精细化工具全部收拢进重型控制面。</figcaption>
         </figure>
-        <h2 id="per-system-architectures">四大系统完整单体架构图（逐一拆解）</h2>
-        <p>全局四象限图展示了设计哲学差异，下面通过四张独立架构图，把 <strong>Pi</strong>、<strong>OpenAI Codex</strong>、<strong>DeepSeek Harness</strong> 与 <strong>Claude Code</strong> 各自的包分层、进程边界、控制流模块与安全边界彻底摊开：</p>
+        <h2 id="per-system-architectures">五大系统完整单体架构图（逐一拆解）</h2>
+        <p>全局总图展示了设计哲学差异，下面通过五张独立高分辨率 SVG 架构图，把 <strong>Pi</strong>、<strong>OpenAI Codex</strong>、<strong>DeepSeek Harness</strong>、<strong>Claude Code</strong> 与 <strong>OpenCode</strong> 各自的包分层、进程边界、控制流模块与安全边界彻底摊开（点击任意架构图可放大查看细节）：</p>
+        <div class="code-tabs" data-tabs>
+          <div class="code-tab-list" role="tablist">
+            <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="svg-pi">1. Pi 单体架构图</button>
+            <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="svg-codex">2. Codex 单体架构图</button>
+            <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="svg-dsh">3. DeepSeek 单体架构图</button>
+            <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="svg-claude">4. Claude Code 单体架构图</button>
+            <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="svg-opencode">5. OpenCode 单体架构图</button>
+          </div>
+          <div class="code-tab-panel active" data-panel="svg-pi">
+            <figure class="diagram-figure">
+              <div class="diagram-frame">
+                <img src="../assets/images/arch-pi-detail.svg" alt="Pi 系统单体架构图" data-zoomable loading="lazy" width="1440" height="810" decoding="async" />
+                <span class="diagram-zoom-hint">点击放大架构图</span>
+              </div>
+            </figure>
+          </div>
+          <div class="code-tab-panel" data-panel="svg-codex" hidden>
+            <figure class="diagram-figure">
+              <div class="diagram-frame">
+                <img src="../assets/images/arch-codex-detail.svg" alt="OpenAI Codex 系统单体架构图" data-zoomable loading="lazy" width="1440" height="810" decoding="async" />
+                <span class="diagram-zoom-hint">点击放大架构图</span>
+              </div>
+            </figure>
+          </div>
+          <div class="code-tab-panel" data-panel="svg-dsh" hidden>
+            <figure class="diagram-figure">
+              <div class="diagram-frame">
+                <img src="../assets/images/arch-deepseek-detail.svg" alt="DeepSeek Harness 系统单体架构图" data-zoomable loading="lazy" width="1440" height="810" decoding="async" />
+                <span class="diagram-zoom-hint">点击放大架构图</span>
+              </div>
+            </figure>
+          </div>
+          <div class="code-tab-panel" data-panel="svg-claude" hidden>
+            <figure class="diagram-figure">
+              <div class="diagram-frame">
+                <img src="../assets/images/arch-claude-detail.svg" alt="Claude Code 契约与重构单体架构图" data-zoomable loading="lazy" width="1440" height="810" decoding="async" />
+                <span class="diagram-zoom-hint">点击放大架构图</span>
+              </div>
+            </figure>
+          </div>
+          <div class="code-tab-panel" data-panel="svg-opencode" hidden>
+            <figure class="diagram-figure">
+              <div class="diagram-frame">
+                <img src="../assets/images/arch-opencode-detail.svg" alt="OpenCode Client/Server 与 Effect 服务图单体架构图" data-zoomable loading="lazy" width="1440" height="810" decoding="async" />
+                <span class="diagram-zoom-hint">点击放大架构图</span>
+              </div>
+            </figure>
+          </div>
+        </div>
+
+        <h3>五大系统入口装配与边界契约（真实源码片段）</h3>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
     <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi">Pi (<code>sdk.ts</code> + <code>agent.ts</code>)</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (<code>session/mod.rs</code> + <code>orchestrator.rs</code>)</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (<code>agent-loop/src/index.ts</code>)</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude Code (<code>claude-code.d.ts</code> 官方 Mod 契约)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="opencode">OpenCode (<code>instance.ts</code> Effect DAG)</button>
   </div>
   <div class="code-tab-panel active" data-panel="pi"><pre><code class="language-ts">// packages/coding-agent/src/core/sdk.ts (真实装配入口摘录)
 export async function createAgentSession(options: CreateAgentSessionOptions = {}): Promise&lt;CreateAgentSessionResult&gt; {
@@ -139,14 +191,41 @@ export type EngineEventOf = {
   // 4. 实际执行拦截点
   &#x27;tool.run&#x27;: ToolRunInput;
 };</code></pre></div>
+  <div class="code-tab-panel" data-panel="opencode" hidden><pre><code class="language-ts">// packages/core/src/instance.ts:100-124 (按 Location 编译的 Effect 服务依赖图)
+  Mcp.node,
+  Permission.node,
+  Tool.node,
+  ToolOutput.node,
+  Image.node,
+  SkillInstructions.node,
+  ReferenceInstructions.node,
+  Form.node,
+  Generate.node,
+  Voice.node,
+  UsageLimits.node,
+  McpTool.node,
+  SessionInstructions.node,
+  SessionRunnerModel.node,
+  SessionCompaction.node,
+  SessionTitle.node,
+  SessionContext.node,
+  Snapshot.node,
+  SessionRunnerLLM.node,
+  Vcs.node,
+  // Start repository watches only after boot-critical filesystem and Git work.
+  LocationWatcher.node,
+] as const satisfies readonly Node.LocationGraph&lt;never, unknown&gt;[]
+
+export const graph = LayerNode.group(nodes)</code></pre></div>
 </div>
-        <h3>四大系统启动与单轮请求主干流程图（Mermaid）</h3>
+        <h3>五大系统启动与单轮请求主干流程图（Mermaid）</h3>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
     <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="flow-pi">Pi 启动与请求流</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="flow-codex">Codex 启动与请求流</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="flow-dsh">DeepSeek 启动与组合流</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="flow-claude">Claude Code 启动与请求流</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="flow-opencode">OpenCode 启动与请求流</button>
   </div>
   <div class="code-tab-panel active" data-panel="flow-pi"><div class="mermaid-card">
   <div class="mermaid-header">
@@ -228,6 +307,25 @@ export type EngineEventOf = {
   Gate --&gt; Run[&quot;Parallel Read Batch | Serial Write/Bash&quot;]</pre>
   </div>
 </div></div>
+  <div class="code-tab-panel" data-panel="flow-opencode" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">OpenCode Client -&gt; HttpApi Server -&gt; Location Graph -&gt; SessionRunnerLLM</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart LR
+  UI[&quot;OpenTUI / Desktop / ACP / SDK&quot;] -- &quot;HTTP OpenAPI / In-proc Fetch&quot; --&gt; Srv[&quot;HttpApiBuilder Server (packages/server)&quot;]
+  Srv --&gt; Exec[&quot;SessionExecution.prompt()按Location定位&quot;]
+  Exec --&gt; Graph[&quot;instance.ts 编译 Location Effect Graph&quot;]
+  Graph --&gt; Inbox[&quot;SessionInbox.admit() + WAL 落盘&quot;]
+  Inbox --&gt; Runner[&quot;SessionRunnerLLM.drain() + Compaction&quot;]
+  Runner --&gt; Step[&quot;SessionStep: @opencode/ai -&gt; Forked Tools&quot;]
+  Step --&gt; SSE[&quot;Bus -&gt; EventFeed SSE /api/event&quot;]</pre>
+  </div>
+</div></div>
 </div>
         <hr />
         <h2 id="harness-engineering">二、设计思想演化：从 Prompt 包装器到 Harness Engineering</h2>
@@ -241,7 +339,7 @@ export type EngineEventOf = {
           <li><strong>应用层策略授权 vs 操作系统物理隔离</strong>（Application Approval vs OS Enforcement）</li>
         </ol>
         <hr />
-        <h2 id="four-harness-architectures">三、四大系统总体架构与源码解剖</h2>
+        <h2 id="four-harness-architectures">三、五大系统总体架构与源码解剖</h2>
         <h3 id="pi-architecture">1. Pi：激进极简主义与严谨的 Monorepo 分层</h3>
         <p>Pi 的核心信条是 <strong>「Less is More，核心只保留无法再简化的正交原语」</strong>。翻开 <code>pi_code</code> 的包结构，可以看到一条极其克制的单向依赖链：</p>
         <ul>
@@ -282,6 +380,13 @@ export type EngineEventOf = {
           <li><strong>高专精工具目录 + 延迟按需发现</strong>：内置 40+ 个窄语义工具（<code>Read</code>、<code>Edit</code>、<code>Write</code>、<code>Grep</code>、<code>Glob</code>、<code>Bash</code>、<code>Agent</code> 等），通过精细 Schema 降低模型误操作概率，同时用 <code>ToolSearch</code>（<code>defer_loading</code>）避免初始工具列表撑爆上下文并破坏前缀缓存。</li>
           <li><strong>全生命周期控制面</strong>：通过多层级 <code>CLAUDE.md</code>、<code>MEMORY.md</code> 自动记忆、多阶段压缩管道（含 <code>microcompact</code>）、<code>PreToolUse</code>/<code>PostToolUse</code>/<code>Stop</code> Hooks 与细粒度权限模式把安全与可靠性尽量前置到 Harness 内部拦截。</li>
         </ul>
+        <h3 id="opencode-architecture">5. OpenCode：Client/Server HTTP+SSE 与 Effect 服务图</h3>
+        <p>OpenCode（<code>anomalyco/opencode</code>，<code>dev</code> 分支 commit <code>cbd2fca4</code>）给出了一套与前四者明显不同的工业级组织方式：<strong>用编译期强类型 HTTP/OpenAPI + SSE 作为唯一宿主边界，用 Bun + Effect + Drizzle SQLite 驱动 Location 作用域服务图</strong>。</p>
+        <ul>
+          <li><strong>统一 Client/Server 与嵌入式同构 Fetch</strong>：核心引擎（<code>packages/core</code>）由 <a href="https://github.com/anomalyco/opencode/blob/dev/packages/server/src/routes.ts#L247" target="_blank" rel="noopener noreferrer">server/routes.ts</a> 经 Effect <code>HttpApi.make</code> / <code>HttpApiBuilder.layer</code> 暴露为 OpenAPI 契约（<code>/openapi.json</code>），再自动生成类型安全的 Promise/Effect 客户端。本地 TUI（OpenTUI SolidJS）、Electron Desktop（Sidecar 进程）、CLI 远程连接以及进程内 SDK（<a href="https://github.com/anomalyco/opencode/blob/dev/packages/sdk/src/internal/host.ts#L61" target="_blank" rel="noopener noreferrer">sdk/host.ts</a> 通过 <code>ServerFetch</code> 封装为同构 <code>fetch</code>）全走同一套 API 契约与 <code>/api/event</code> SSE 事件流。</li>
+          <li><strong>Effect 服务图装配（Location-Scoped DAG）</strong>：核心并不靠全局单例拼装，而是在 <a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/instance.ts#L100" target="_blank" rel="noopener noreferrer">instance.ts</a> 中显式列出 <code>Mcp.node</code>、<code>Permission.node</code>、<code>Tool.node</code>、<code>Snapshot.node</code>、<code>SessionCompaction.node</code>、<code>SessionRunnerLLM.node</code> 等节点并编译为 <code>LayerNode.group(nodes)</code>；每次按项目 Location 绑定配置与插件时自动构建并管理作用域资源生命周期。</li>
+          <li><strong>工程亮点组合</strong>：在 Drizzle SQLite WAL 三表会话持久化的基础上，内置<strong>影子 Git 仓库快照回退</strong>（<code>Snapshot</code>）、基于规则代数的通配权限系统（<code>PermissionPolicy</code>）、多目录兼容的 Skills 发现以及 <code>packages/simulation</code> 确定性内存网络仿真层。</li>
+        </ul>
         <hr />
         <h2 id="source-entry-points">四、代码级入口与结构对照</h2>
         <div class="code-tabs" data-tabs>
@@ -290,6 +395,7 @@ export type EngineEventOf = {
             <button type="button" class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (<code>mod.rs</code> / <code>turn.rs</code>)</button>
             <button type="button" class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (<code>boot</code> / <code>AgentLoop</code>)</button>
             <button type="button" class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude Code (<code>mods</code> / <code>query</code>)</button>
+            <button type="button" class="code-tab-btn" role="tab" aria-selected="false" data-tab="opencode">OpenCode (<code>routes.ts</code> / <code>instance.ts</code>)</button>
           </div>
           <div class="code-tab-panel active" data-panel="pi"><pre><code class="language-ts">// packages/coding-agent/src/core/settings-manager.ts &amp; sdk.ts
 export const DEFAULT_TOOL_NAMES = ["read", "bash", "edit", "write"];
@@ -309,6 +415,10 @@ export class AgentLoop extends Service implements AgentFactory {
           <div class="code-tab-panel" data-panel="claude"><pre><code class="language-ts">// Official contract: mods/types/claude-code.d.ts
 // 显式工具生命周期拦截面：tool.call -&gt; tool.check -&gt; tool.judge -&gt; tool.run
 // Reconstruction (query.ts): 异步生成器 query() + StreamingToolExecutor + 多级 compact 管道</code></pre></div>
+          <div class="code-tab-panel" data-panel="opencode"><pre><code class="language-ts">// packages/server/src/routes.ts &amp; packages/core/src/session/execution.ts
+// 1. HttpApi.make + HttpApiBuilder 统一生成 OpenAPI 契约与客户端 SDK，GET /api/event 广播 SSE
+// 2. SessionExecution 按 sessionID 定位所在 Location 的 Effect 实例并调用 SessionRunner.drain
+// 3. 本地 OpenTUI/Desktop 与进程内 SDK (ServerFetch) 共享完全一致的 HTTP/SSE 控制边界</code></pre></div>
         </div>
         <hr />
         <h2 id="architecture-tradeoffs">五、系统工程对比与本质权衡</h2>
@@ -321,6 +431,7 @@ export class AgentLoop extends Service implements AgentFactory {
                 <th scope="col">OpenAI Codex</th>
                 <th scope="col">DeepSeek Harness</th>
                 <th scope="col">Claude Code</th>
+                <th scope="col">OpenCode</th>
               </tr>
             </thead>
             <tbody>
@@ -330,6 +441,7 @@ export class AgentLoop extends Service implements AgentFactory {
                 <td>集中在 <strong>Rust 状态机、跨平台沙箱适配与 App-Server 同步协议</strong></td>
                 <td>集中在 <strong>Cordis 依赖图解析、Patch 叠加顺序与热重载一致性</strong></td>
                 <td>集中在 <strong>工具权限矩阵、流式并发屏障与多级上下文压缩</strong></td>
+                <td>集中在 <strong>Effect 服务图、OpenAPI/SSE 客户端同步、SQLite WAL 投影与影子 Git 快照</strong></td>
               </tr>
               <tr>
                 <th scope="row"><strong>可理解性与黑盒风险</strong></th>
@@ -337,6 +449,7 @@ export class AgentLoop extends Service implements AgentFactory {
                 <td>中等：协议清晰，但多端投影（<code>ThreadHistoryBuilder</code>）与 OS 沙箱规则复杂</td>
                 <td>中高：单看单个插件很清晰，但最终行为取决于全量 Profile + Patch + Listener 顺序</td>
                 <td>商业闭源核心体量大，高度依赖内置策略与 Feature Flag 配合</td>
+                <td>中高：Effect 类型图层规范但学习门槛高于普通 async/await；所有契约均可从 Schema 直查</td>
               </tr>
               <tr>
                 <th scope="row"><strong>二次定制成本</strong></th>
@@ -344,6 +457,7 @@ export class AgentLoop extends Service implements AgentFactory {
                 <td>高：需在 Rust crate 中实现 <code>ExtensionRegistry</code> 或走外置 MCP / App-Server</td>
                 <td>低至中：通过 YAML Patch 替换任意服务节点（如换掉整套 <code>AgentLoop</code> 或 <code>ToolsRegistry</code>）</td>
                 <td>中：通过标准化 <code>Hooks</code>、<code>.claude-plugin</code> 与 <code>mods</code> 介入，无需改内核</td>
+                <td>低至中：支持兼容 <code>.claude/.agents</code> 技能、MD 自定义代理/命令与 <code>@opencode/plugin</code> Scope 钩子</td>
               </tr>
               <tr>
                 <th scope="row"><strong>主要工程隐患</strong></th>
@@ -351,6 +465,7 @@ export class AgentLoop extends Service implements AgentFactory {
                 <td>客户端/服务端事件积压与多端状态同步成本高；Windows/Linux/macOS 沙箱语义很难 100% 等价</td>
                 <td>启动期依赖解析隐式化（可选 Bundle 被跳过仍可能静默启动）；热重载时旧调用排空边界复杂</td>
                 <td>工具数膨胀导致策略交互测试矩阵呈指数上升，缓存前缀极易受工具增删影响</td>
+                <td>本地路径默认无操作系统内核沙箱（Seatbelt/bwrap）；v2 重构中部分特性（如工具侧 LSP 诊断）仍在接回，且单步并发工具默认全并发</td>
               </tr>
             </tbody>
           </table>
@@ -358,7 +473,7 @@ export class AgentLoop extends Service implements AgentFactory {
         <aside class="callout callout-insight">
           <div class="callout-title">本质判断：没有「银弹架构」，只有「复杂度守恒」</div>
           <div class="callout-body">
-            <p>构建 Coding Agent 时，总复杂度不会凭空消失，只会在<strong>模型侧、Harness 内核、插件生态、以及操作系统边界</strong>之间转移。Pi 选择把复杂度推给上层扩展与外部容器（换来极致透明的内核）；Codex 把复杂度锁进 Rust 与 OS 原生沙箱（换来多端复用与企业级安全底线）；DeepSeek Harness 把复杂度抽象进 Cordis 组合图（换来产品形态的无分叉衍生）；Claude Code 则由官方团队亲自兜底全部控制面复杂度（换来开箱即用的高上限）。</p>
+            <p>构建 Coding Agent 时，总复杂度不会凭空消失，只会在<strong>模型侧、Harness 内核、插件生态、以及操作系统边界</strong>之间转移。Pi 选择把复杂度推给上层扩展与外部容器（换来极致透明的内核）；Codex 把复杂度锁进 Rust 与 OS 原生沙箱（换来多端复用与企业级安全底线）；DeepSeek Harness 把复杂度抽象进 Cordis 组合图（换来产品形态的无分叉衍生）；Claude Code 则由官方团队亲自兜底全部控制面复杂度（换来开箱即用的高上限）；而 OpenCode 则押注编译期 OpenAPI + SSE Client/Server 契约与影子 Git 快照（换来 TUI/Desktop/Web 多端零偏斜复用与安全撤销体验）。</p>
           </div>
         </aside>
         <hr />
@@ -406,13 +521,14 @@ export class AgentLoop extends Service implements AgentFactory {
         <p class="toc-heading" id="toc-heading">本页目录</p>
         <ul class="toc-list" id="toc-list">
         <li class="toc-level-2"><a href="#model-and-harness">一、核心命题：模型只是无状态的 CPU，Harness 才是操作系统</a></li>
-        <li class="toc-level-2"><a href="#per-system-architectures">四大系统完整单体架构图（逐一拆解）</a></li>
+        <li class="toc-level-2"><a href="#per-system-architectures">五大系统完整单体架构图（逐一拆解）</a></li>
         <li class="toc-level-2"><a href="#harness-engineering">二、设计思想演化：从 Prompt 包装器到 Harness Engineering</a></li>
-        <li class="toc-level-2"><a href="#four-harness-architectures">三、四大系统总体架构与源码解剖</a></li>
+        <li class="toc-level-2"><a href="#four-harness-architectures">三、五大系统总体架构与源码解剖</a></li>
         <li class="toc-level-3"><a href="#pi-architecture">1. Pi：激进极简主义与严谨的 Monorepo 分层</a></li>
         <li class="toc-level-3"><a href="#codex-architecture">2. OpenAI Codex (codex-rs)：强类型 Rust 引擎与三层硬边界</a></li>
         <li class="toc-level-3"><a href="#deepseek-architecture">3. DeepSeek Harness (dsh)：Cordis 插件微内核（Everything is a Plugin）</a></li>
         <li class="toc-level-3"><a href="#claude-code-architecture">4. Claude Code：全栈重型控制面与策略前置</a></li>
+        <li class="toc-level-3"><a href="#opencode-architecture">5. OpenCode：Client/Server HTTP+SSE 与 Effect 服务图</a></li>
         <li class="toc-level-2"><a href="#source-entry-points">四、代码级入口与结构对照</a></li>
         <li class="toc-level-2"><a href="#architecture-tradeoffs">五、系统工程对比与本质权衡</a></li>
         <li class="toc-level-2"><a href="#checklist">六、本章要点 Checklist</a></li>

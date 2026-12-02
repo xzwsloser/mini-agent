@@ -6,7 +6,7 @@
   <title>Agent Harness 架构深潜：从源码剖析到系统工程本质</title>
   <script src="assets/mermaid.min.js"></script>
   <script src="assets/app.js?v=20261202"></script>
-  <link rel="stylesheet" href="assets/styles.css?v=20261202">
+  <link rel="stylesheet" href="assets/styles.css?v=20261202-2">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到正文</a>
@@ -23,7 +23,7 @@
       <button class="sidebar-close" type="button" aria-label="关闭章节目录">×</button>
       <header class="sidebar-brand">
         <a class="brand-title" id="sidebar-title" href="index.html">Agent Harness 架构深潜</a>
-        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code</span>
+        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code · OpenCode</span>
       </header>
       <div class="sidebar-tools">
         <input id="sidebar-filter" type="search" placeholder="搜索章节" aria-label="搜索章节" aria-controls="chapter-list" autocomplete="off">
@@ -60,7 +60,7 @@
             <p><strong>核心命题</strong>：<code>Agent = Model + Harness</code>。大语言模型本身是无状态的条件概率预测器；真正决定一个 Coding Agent 能否在真实工程环境中稳定交付、控制成本、守住安全边界并具备可调试性的，是包裹在模型外部的 <strong>Harness（驾驭框架 / 运行时底座）</strong>。</p>
           </div>
         </aside>
-        <p>本学习笔记基于对业界四套最具代表性的 Coding Agent 源码与架构一手资料的系统性解剖——<strong>Pi</strong>（<a href="https://github.com/earendil-works/pi" target="_blank" rel="noopener noreferrer">pi_code</a>）、<strong>OpenAI Codex</strong>（<a href="https://github.com/openai/codex" target="_blank" rel="noopener noreferrer">codex</a>）、<strong>DeepSeek Harness (<code>dsh</code>)</strong>（<a href="https://github.com/deepseek-ai/deepseek-harness" target="_blank" rel="noopener noreferrer">deepseek-harness</a>）以及 <strong>Claude Code</strong>（官方合约与配置仓库 <a href="https://github.com/anthropics/claude-code" target="_blank" rel="noopener noreferrer">claude-code</a> + 社区源码逆向重构研究 <a href="https://github.com/anthropics/claude-code-from-source" target="_blank" rel="noopener noreferrer">claude-code-from-source</a>），并结合 Anthropic、Manus、OpenAI、Cloudflare 与 Mario Zechner 的一线工程实践，提炼出<strong>可复用、可验证、直指系统本质</strong>的 Agent 架构设计原则。</p>
+        <p>本学习笔记基于对业界五套最具代表性的 Coding Agent 源码与架构一手资料的系统性解剖——<strong>Pi</strong>（<a href="https://github.com/earendil-works/pi" target="_blank" rel="noopener noreferrer">pi_code</a>）、<strong>OpenAI Codex</strong>（<a href="https://github.com/openai/codex" target="_blank" rel="noopener noreferrer">codex</a>）、<strong>DeepSeek Harness (<code>dsh</code>)</strong>（<a href="https://github.com/deepseek-ai/deepseek-harness" target="_blank" rel="noopener noreferrer">deepseek-harness</a>）、<strong>Claude Code</strong>（官方合约与配置仓库 <a href="https://github.com/anthropics/claude-code" target="_blank" rel="noopener noreferrer">claude-code</a> + 社区源码逆向重构研究 <a href="https://github.com/alejandrobalderas/claude-code-from-source" target="_blank" rel="noopener noreferrer">claude-code-from-source</a>）以及 <strong>OpenCode</strong>（<a href="https://github.com/anomalyco/opencode" target="_blank" rel="noopener noreferrer">anomalyco/opencode</a>），并结合 Anthropic、Manus、OpenAI、Cloudflare 与 Mario Zechner 的一线工程实践，提炼出<strong>可复用、可验证、直指系统本质</strong>的 Agent 架构设计原则。</p>
         <h2 id="why-harness">一、为什么不能只看 Prompt，而要研究 Harness？</h2>
         <p>在玩具级 Demo 中，Agent 只是一个 <code>while (toolCalls) { ... }</code> 循环。但在生产级软件工程场景下，输入与输出 Token 比例往往高达 <strong>100:1</strong> 以上，一次任务可能持续数十轮、读写上百个文件、触发长时间的编译测试甚至崩溃重启。此时，原始循环会迅速撞上五个系统工程天花板：</p>
         <ol type="1">
@@ -77,7 +77,7 @@
           </div>
           <figcaption><strong>图 01 导读</strong>：以无状态 LLM Engine 为中心，四大系统给出了截然不同的工程解：Pi 用 4 个核心工具 + 树状 JSONL 会话 + 进程内 TS 扩展守住极简核；Codex 用 Rust <code>codex-rs</code> 引擎 + JSON-RPC App-Server + 操作系统级沙箱构建工业级隔离边界；DeepSeek Harness 用 Cordis 插件微内核将「一切（连同 Agent Loop 本身）皆为可逆 Effect 插件」推向极致；Claude Code 则以 40+ 精细化工具、并发安全分批与多层 Hooks 构建「开箱即用的重型控制面」。</figcaption>
         </figure>
-        <h2 id="gene-matrix">二、四大系统架构基因总表</h2>
+        <h2 id="gene-matrix">二、五大系统架构基因总表</h2>
         <div class="table-wrap" role="region" aria-labelledby="gene-matrix" tabindex="0">
           <table class="comparison-table" aria-labelledby="gene-matrix">
             <thead>
@@ -87,6 +87,7 @@
                 <th scope="col">OpenAI Codex (<code>codex-rs</code>)</th>
                 <th scope="col">DeepSeek Harness (<code>dsh</code>)</th>
                 <th scope="col">Claude Code (Official + Reconstruction)</th>
+                <th scope="col">OpenCode (<code>anomalyco/opencode</code>)</th>
               </tr>
             </thead>
             <tbody>
@@ -96,6 +97,7 @@
                 <td><strong>强类型 Rust 内核 + 双轴安全</strong>：把引擎与前端彻底解耦，让 OS 内核兜底物理隔离</td>
                 <td><strong>一切皆插件（Cordis 微内核）</strong>：连 Agent Loop、Tool Registry、Session 都可热插拔与逆序撤销</td>
                 <td><strong>全家桶重型控制面</strong>：高精细度工具分工 + Hook 护栏 + 自动化上下文工程</td>
+                <td><strong>Client/Server 编译契约 + Effect 服务图</strong>：OpenAPI/SSE 解耦多端 + SQLite WAL + 影子树快照兜底</td>
               </tr>
               <tr>
                 <th scope="row"><strong>实现语言与运行时</strong></th>
@@ -103,6 +105,7 @@
                 <td>Rust (<code>tokio</code> 异步任务 + 原生二进制)，跨进程 <code>app-server</code></td>
                 <td>TypeScript + Cordis (<code>Fiber</code> / <code>Context</code> / <code>Include</code>)</td>
                 <td>TypeScript (Bun 运行时 + React/Ink + 自研纯 TS Yoga 布局)</td>
+                <td>TypeScript (Bun 1.4.4 + Effect + Drizzle SQLite + OpenTUI SolidJS + Electron)</td>
               </tr>
               <tr>
                 <th scope="row"><strong>默认工具哲学</strong></th>
@@ -110,6 +113,7 @@
                 <td><code>exec_command</code> / <code>write_stdin</code> (Unified Exec)、<code>apply_patch</code>、<code>view_image</code>、MCP</td>
                 <td>插件化注册：<code>ToolsService</code> 根可切换 <code>NativeToolRegistry</code> 或 <code>PtcToolRegistry</code> (<code>run_code</code>)</td>
                 <td>40+ 专用工具（<code>Read/Edit/Write/Grep/Glob/Bash/Agent</code>）+ <code>ToolSearch</code> 延迟加载</td>
+                <td>插件装配内置工具（<code>read/edit/write/shell/patch/grep/glob/subagent/skill</code>）+ <code>packages/codemode</code> + 输入修复</td>
               </tr>
               <tr>
                 <th scope="row"><strong>控制流与消息队列</strong></th>
@@ -117,6 +121,7 @@
                 <td>有界 <code>Submission</code> 队列（容量 512）+ 无界 <code>Event</code> 队列；<code>InputQueue</code> 承接打断与多 Agent 邮箱</td>
                 <td><code>ReactLoopAgent</code> 驱动 <code>turn/start</code> → <code>preStep</code> → <code>step</code>；<code>ReactLoopInbox</code> 持久化队列状态</td>
                 <td>异步生成器 <code>query()</code> 主导 Turn 生命周期；<code>StreamingToolExecutor</code> 流式边收边调度</td>
+                <td><code>SessionInbox</code> 入队并分 <code>steer</code> / <code>BetweenTurns</code> 提升；<code>SessionRunnerLLM</code> 驱动步进与上限收敛</td>
               </tr>
               <tr>
                 <th scope="row"><strong>工具并发模型</strong></th>
@@ -124,6 +129,7 @@
                 <td><code>Arc&lt;RwLock&lt;()&gt;&gt;</code> 读写锁：<code>supports_parallel_tool_calls</code> 取读锁，其余取排他写锁，<code>FuturesOrdered</code> 保序</td>
                 <td><code>executeToolBatch</code> 受并发上限控制，通过 <code>ToolExecutionPipeline</code> 统一拦截前后置钩子</td>
                 <td>连续只读安全工具自动打包并发（历史上限 10），写操作（<code>Edit</code>/<code>Write</code>/可变 <code>Bash</code>）形成串行屏障</td>
+                <td>单步内对本地 <code>tool-call</code> 逐个 <code>Effect.forkScoped</code> 并发执行，步尾统一回收；输出 2000L/50KiB 截断落盘</td>
               </tr>
               <tr>
                 <th scope="row"><strong>上下文与记忆</strong></th>
@@ -131,6 +137,7 @@
                 <td><code>RolloutItem</code> 持久化 + <code>AGENTS.md</code> + 后台两阶段 <code>memories</code> 提取索引</td>
                 <td>Append-only <code>Session</code> 事件流作为单一事实源，纯函数 <code>deriveMessages()</code> 投影增量缓存</td>
                 <td>多层 <code>CLAUDE.md</code> + <code>MEMORY.md</code> 索引按需召回 + 5 级压缩管道（含 <code>microcompact</code>）</td>
+                <td>SQLite WAL 三表（<code>Session/Message/Part</code>）+ 预算制压缩裁剪 + <strong>Shadow Git <code>Snapshot</code></strong> 文件级撤销</td>
               </tr>
               <tr>
                 <th scope="row"><strong>扩展与控制面</strong></th>
@@ -138,6 +145,7 @@
                 <td><code>ExtensionRegistryBuilder</code> 编译期/启动期不可变注册 + <code>ext/skills</code> + MCP</td>
                 <td><strong>Bundles + Profiles + <code>cordis.patch.yml</code></strong> 声明式层级组合 + 热重载 <code>Hmr</code></td>
                 <td><strong>Hooks</strong>（<code>PreToolUse</code>/<code>PostToolUse</code>/<code>Stop</code>）+ Plugins + Mods (<code>mods/types/claude-code.d.ts</code>)</td>
+                <td><code>@opencode/plugin</code> Effect Scope 生命周期钩子 + MD Agents/Commands + 多目录兼容 <code>SKILL.md</code></td>
               </tr>
               <tr>
                 <th scope="row"><strong>安全与隔离边界</strong></th>
@@ -145,6 +153,7 @@
                 <td><strong>物理隔离与用户授权正交双轴</strong>：macOS Seatbelt / Linux bubblewrap+seccomp / Windows Restricted Token × <code>AskForApproval</code> + <code>execpolicy</code></td>
                 <td><code>ApprovalService</code> × <code>SandboxPolicyService</code> 分离；<code>LocalSandboxProvider</code> 统一封装 OS 沙箱，但 MCP stdio 默认绕过</td>
                 <td>多模式权限门控（<code>default</code>/<code>acceptEdits</code>/<code>plan</code>/<code>auto</code>/<code>bypassPermissions</code>）+ Bash AST 检查 + 独立 Bash 沙箱</td>
+                <td>可组合策略代数（<code>rules/override/fallback</code> + <code>deny&gt;ask&gt;allow</code>）+ 手写 <code>ShellScan</code>；本地无内核沙箱，隔离交外部驱动</td>
               </tr>
               <tr>
                 <th scope="row"><strong>多端交互协议</strong></th>
@@ -152,12 +161,13 @@
                 <td><strong>App-Server</strong>（stdio / Unix socket / WebSocket JSON-RPC 2.0，Thread-Turn-Item 模型）+ <code>exec-server</code></td>
                 <td><strong>ACP</strong>（Agent Client Protocol）、<strong>SDK</strong> JSON-RPC、<strong>Web</strong>（HTTP + SSE）共享同一会话状态</td>
                 <td>CLI / IDE / Headless SDK / Mods 事件总线</td>
+                <td>Effect <code>HttpApi</code> + <code>/openapi.json</code> 自动生成 SDK + <code>GET /api/event</code> SSE + 独立 <strong>ACP</strong> NDJSON 桥接</td>
               </tr>
             </tbody>
           </table>
         </div>
         <h2 id="learning-path">三、全书章节导航与学习路线</h2>
-        <p>本手册共 <strong>11 章</strong>，建议按「总体基因 → 核心循环 → 工具与上下文 → 扩展与协议 → 安全、集群与工程闭环」顺序阅读；每章均遵循 <strong>核心命题 → 本质模型与架构图 → 设计思想演化 → 四大系统源码解剖 → 工程权衡与反模式</strong> 的硬核结构：</p>
+        <p>本手册共 <strong>11 章</strong>，建议按「总体基因 → 核心循环 → 工具与上下文 → 扩展与协议 → 安全、集群与工程闭环」顺序阅读；每章均遵循 <strong>核心命题 → 本质模型与架构图 → 设计思想演化 → 五大系统源码解剖 → 工程权衡与反模式</strong> 的硬核结构：</p>
         <div class="chapter-grid" role="group" aria-label="章节">
           <span id="chapter-question-label" hidden>主题与核心问题</span>
           <span id="chapter-focus-label" hidden>关键源码与系统焦点</span>
@@ -314,7 +324,7 @@
           </a>
         </div>
 
-        <h3 class="resource-group-title" id="resources-protocols-repos">官方协议规范与四大系统源码仓库</h3>
+        <h3 class="resource-group-title" id="resources-protocols-repos">官方协议规范与五大系统源码仓库</h3>
         <div class="resource-grid">
           <a class="resource-card" href="https://modelcontextprotocol.io/docs/getting-started/intro" target="_blank" rel="noopener noreferrer">
             <div class="resource-card-top"><span class="resource-tag resource-tag--repo">协议规范</span><span class="resource-meta">对应 Ch06</span></div>
@@ -344,7 +354,12 @@
           <a class="resource-card" href="https://github.com/deepseek-ai/deepseek-harness" target="_blank" rel="noopener noreferrer">
             <div class="resource-card-top"><span class="resource-tag resource-tag--repo">开源仓库</span><span class="resource-meta">DeepSeek Harness</span></div>
             <strong class="resource-title">deepseek-ai/deepseek-harness</strong>
-            <p class="resource-summary">Python 异步轻量研究型 Harness，聚焦 Prompt Cache、Evals 与极简工程脚手架。</p>
+            <p class="resource-summary">TypeScript/Cordis 插件微内核与轻量研究型 Harness，聚焦可逆 Effect、Prompt Cache 与 Evals。</p>
+          </a>
+          <a class="resource-card" href="https://opencode.ai/" target="_blank" rel="noopener noreferrer">
+            <div class="resource-card-top"><span class="resource-tag resource-tag--repo">开源仓库</span><span class="resource-meta">OpenCode</span></div>
+            <strong class="resource-title">opencode.ai &amp; anomalyco/opencode</strong>
+            <p class="resource-summary">Client/Server HTTP+SSE 解耦、Effect 服务图、Shadow Git Snapshot 与仿真测试全栈源码：<span class="resource-meta">github.com/anomalyco/opencode</span>。</p>
           </a>
         </div>
         <p>此外，本教程配套的开源实战仓库与社区逆向参考：<a href="https://github.com/xzwsloser/mini-agent" target="_blank" rel="noopener noreferrer"><code>xzwsloser/mini-agent</code>（第 11 章完整源码与 GitHub Pages 文档）</a>、<a href="https://github.com/alejandrobalderas/claude-code-from-source" target="_blank" rel="noopener noreferrer"><code>claude-code-from-source</code></a>。</p>
@@ -352,7 +367,7 @@
         <h2 id="evidence-discipline">六、阅读证据边界声明（Evidence Discipline）</h2>
         <p>为确保所有结论严谨可溯源，本手册严格区分两类源码证据：</p>
         <ol type="1">
-          <li><strong>直接源码验证（Direct Source）</strong>：<code>Pi</code>（commit <code>c61040c27</code>）、<code>OpenAI Codex</code>（commit <code>e1e967cd4</code>）、<code>DeepSeek Harness</code>（commit <code>841f76d3c</code>）以及 <code>Claude Code</code> 官方公开仓库（commit <code>cd0d91754</code>，含 <code>.claude-plugin</code>、<code>examples/settings</code>、<code>examples/hooks</code>、<code>mods/types/claude-code.d.ts</code>、<code>CHANGELOG.md</code>）均来自本地完整代码静态剖析，所有文件路径与符号名均一一核实。</li>
+          <li><strong>直接源码验证（Direct Source）</strong>：<code>Pi</code>（commit <code>c61040c27</code>）、<code>OpenAI Codex</code>（commit <code>e1e967cd4</code>）、<code>DeepSeek Harness</code>（commit <code>841f76d3c</code>）、<code>OpenCode</code>（<code>dev</code> 分支，commit <code>cbd2fca4e</code>）以及 <code>Claude Code</code> 官方公开仓库（commit <code>cd0d91754</code>，含 <code>.claude-plugin</code>、<code>examples/settings</code>、<code>examples/hooks</code>、<code>mods/types/claude-code.d.ts</code>、<code>CHANGELOG.md</code>）均来自本地完整代码静态剖析，所有文件路径与符号名均一一核实。</li>
           <li><strong>逆向重构参考（Community Reconstruction）</strong>：<code>Claude Code</code> 未开源的内部核心循环（如 <code>query.ts</code>、<code>StreamingToolExecutor</code>、<code>microcompact</code> 等内部实现细节）参考社区源码分析重构仓库 <code>claude-code-from-source</code>（commit <code>a6d5e452a</code>）及 Anthropic 官方工程博客，文中引用时均明确标注「重构分析」以区分官方公开契约。</li>
         </ol>
 
@@ -370,7 +385,7 @@
         <p class="toc-heading" id="toc-heading">本页目录</p>
         <ul class="toc-list" id="toc-list">
         <li class="toc-level-2"><a href="#why-harness">一、为什么不能只看 Prompt，而要研究 Harness？</a></li>
-        <li class="toc-level-2"><a href="#gene-matrix">二、四大系统架构基因总表</a></li>
+        <li class="toc-level-2"><a href="#gene-matrix">二、五大系统架构基因总表</a></li>
         <li class="toc-level-2"><a href="#learning-path">三、全书章节导航与学习路线</a></li>
         <li class="toc-level-2"><a href="#learner-roadmap">四、学习者路线图：先啃哪些再动手写？</a></li>
         <li class="toc-level-2"><a href="#recommended-resources">五、延伸学习资料与权威博客推荐</a></li>

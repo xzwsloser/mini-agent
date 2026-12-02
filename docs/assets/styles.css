@@ -344,7 +344,7 @@ blockquote > :last-child { margin-bottom: 0; }
 }
 
 .comparison-table thead th { background: var(--bg-subtle); border-bottom-color: var(--border-strong); }
-.comparison-table thead th:not(:first-child) { width: 21%; }
+.comparison-table thead th:not(:first-child) { min-width: 145px; }
 .comparison-table tbody tr:nth-child(even) { background: var(--bg-page); }
 .comparison-table tbody tr:hover { background: var(--accent-soft); }
 .comparison-table tr > :first-child { font-weight: 600; }
@@ -554,6 +554,11 @@ pre code {
 .code-tab-panel .code-block pre {
   max-height: 620px;
   overflow: auto;
+}
+
+.code-tab-panel .diagram-figure {
+  margin: 0;
+  padding: .85rem;
 }
 
 .diagram-figure { margin: 1.5rem 0 0; }

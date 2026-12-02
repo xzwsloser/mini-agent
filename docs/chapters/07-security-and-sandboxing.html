@@ -6,7 +6,7 @@
   <title>第 07 章：安全模型、沙箱隔离与权限边界</title>
   <script src="../assets/mermaid.min.js"></script>
   <script src="../assets/app.js?v=20261202"></script>
-  <link rel="stylesheet" href="../assets/styles.css?v=20261202">
+  <link rel="stylesheet" href="../assets/styles.css?v=20261202-2">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到正文</a>
@@ -23,7 +23,7 @@
       <button class="sidebar-close" type="button" aria-label="关闭章节目录">×</button>
       <header class="sidebar-brand">
         <a class="brand-title" id="sidebar-title" href="../index.html">Agent Harness 架构深潜</a>
-        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code</span>
+        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code · OpenCode</span>
       </header>
       <div class="sidebar-tools">
         <input id="sidebar-filter" type="search" placeholder="搜索章节" aria-label="搜索章节" aria-controls="chapter-list" autocomplete="off">
@@ -83,14 +83,15 @@
         </ul>
         <p>因此，当代顶尖 Harness 的安全演进指向同一个终点：<strong>以进程树级别的 OS 原生隔离（Kernel-enforced Sandbox）作为不可逾越的物理底线，在其之上再叠加可读、可审计、可自动化的策略审批层。</strong></p>
         <hr />
-        <h2 id="per-system-security-flows">四大系统安全拦截与沙箱裁决流（Mermaid）</h2>
-        <p>把「策略问询（Authorization）」和「内核强制隔离（Enforcement）」分开后，实际执行路径会有本质区别：</p>
+        <h2 id="per-system-security-flows">五大系统安全拦截与沙箱裁决流（Mermaid）</h2>
+        <p>把「策略问询（Authorization）」和「内核强制隔离（Enforcement）」分开后，五套系统的实际执行路径会有本质区别：</p>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
     <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="s-codex">Codex 双轴裁决流</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="s-claude">Claude 分层门控流</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="s-pi">Pi 启动信任与 Gondolin</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="s-dsh">DeepSeek 双服务与边界</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="s-opencode">OpenCode 策略代数与 ShellScan</button>
   </div>
   <div class="code-tab-panel active" data-panel="s-codex"><div class="mermaid-card">
   <div class="mermaid-header">
@@ -175,8 +176,28 @@
   Kind -- &quot;MCP stdio&quot; --&gt; Gap[&quot;注意：StdioClientTransport 默认不走 confine()&quot;]</pre>
   </div>
 </div></div>
+  <div class="code-tab-panel" data-panel="s-opencode" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">OpenCode ShellScan -&gt; External Dir -&gt; PermissionPolicy</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart TD
+  Cmd([&quot;Shell 工具调用&quot;]) --&gt; Scan[&quot;手写 ShellScan.scanBash() 解析前缀与路径&quot;]
+  Scan -- &quot;opaque 且策略含 shell deny&quot; --&gt; Reject[&quot;Fail-Closed 直接拒绝&quot;]
+  Scan -- &quot;解析出外部目录&quot; --&gt; ExtReq[&quot;先评估 external_directory 规则 (Wildcard + deny&gt;ask&gt;allow)&quot;]
+  ExtReq --&gt; ShellReq[&quot;再评估 shell 前缀权限 + 已保存批准仅填补 ask&quot;]
+  ShellReq --&gt; Decision{&quot;最终裁决?&quot;}
+  Decision -- &quot;allow&quot; --&gt; Run[&quot;守护进程/子进程执行 (无本地 OS 沙箱 / 可挂外部 Sandbox Driver)&quot;]
+  Decision -- &quot;ask&quot; --&gt; AskUI[&quot;发出 Permission.Event.Asked 等待客户端回复&quot;]
+  Decision -- &quot;deny&quot; --&gt; Deny[&quot;拒绝执行并回传原因&quot;]</pre>
+  </div>
+</div></div>
 </div>
-        <h2 id="harness-security-mechanisms">三、四大系统安全与隔离机制源码解剖</h2>
+        <h2 id="harness-security-mechanisms">三、五大系统安全与隔离机制源码解剖</h2>
         <h3 id="codex-security">1. OpenAI Codex：正交双轴的工业级教科书</h3>
         <p>Codex 在 <code>codex-rs</code> 中把双轴分离做到了类型系统与进程边界级清晰：</p>
         <ul>
@@ -225,14 +246,21 @@
             </ol>
           </li>
         </ul>
+        <h3 id="opencode-security">5. OpenCode：可组合策略代数（<code>PermissionPolicy</code>）与手写 <code>ShellScan</code></h3>
+        <ul>
+          <li><strong>三态策略代数与通配规则栈</strong>：OpenCode 在 <a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/permission/policy.ts#L66" target="_blank" rel="noopener noreferrer">permission/policy.ts</a> 用 Tagged Union（<code>rules | override | fallback</code>）精准建模规则优先级：同一规则层用 <code>Wildcard.match</code> 末条覆盖（<code>findLast</code>），未命中默认 <code>ask</code>；Agent 规则前置、Session 规则居中，用户持久化的「始终允许」只填补 <code>ask</code> 而无法推翻显式 <code>deny</code>；多资源聚合严格遵从 <strong><code>deny &gt; ask &gt; allow</code></strong> 格序。默认 Agent 还内置保护 <code>*.env</code> 与 <code>*.env.*</code>（仅放行 <code>*.env.example</code>）。</li>
+          <li><strong>手写 <code>ShellScan</code>（而非 Tree-sitter）与 Fail-Closed 语义</strong>：早期设计或外部文章常传言 OpenCode 用 Tree-sitter 解析 Bash，但实查当前 <a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/shell/scan.ts#L16" target="_blank" rel="noopener noreferrer">shell/scan.ts</a> 与 <a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/shell/parse.ts#L158" target="_blank" rel="noopener noreferrer">shell/parse.ts</a> 源码确认，现行路径采用纯 TypeScript 手写词法扫描 <code>scanBash</code> 提取命令前缀与重定向目录；若遇到难以静分析的 <code>opaque</code> 结构且规则中存在任意 <code>shell deny</code>，直接 Fail-Closed 拒绝，否则降级为不可持久保存的宽泛询问。目录越界则由 <a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/file-access.ts#L244" target="_blank" rel="noopener noreferrer">file-access.ts</a> 在 <code>shell</code> 审批前先发起 <code>external_directory</code> 请求。</li>
+          <li><strong>无本地内核沙箱的诚实边界</strong>：审阅 <a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/shell.ts#L820" target="_blank" rel="noopener noreferrer">shell.ts</a> 与 <a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/tool/plugin/shell.ts#L351" target="_blank" rel="noopener noreferrer">tool/plugin/shell.ts</a> 确认，OpenCode 本地路径通过进程守护服务或子进程 spawner 执行命令，并<strong>未内置 macOS Seatbelt、Linux bubblewrap 或 Landlock 沙箱</strong>；真正的进程隔离留给显式配置的外部 workspace sandbox driver 或远端容器实现。</li>
+        </ul>
         <hr />
-        <h2 id="security-code-comparison">四、四大系统安全实现关键代码对比</h2>
+        <h2 id="security-code-comparison">四、五大系统安全实现关键代码对比</h2>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
     <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="codex">Codex (<code>orchestrator.rs</code>:150-190)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude (<code>settings-bash-sandbox.json</code> &amp;amp; <code>settings-strict.json</code>)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude (<code>settings-bash-sandbox.json</code> &amp; <code>settings-strict.json</code>)</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="pi">Pi (<code>project-trust.ts</code>:48-97)</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (<code>sandbox-local/src/index.ts</code>:343)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="opencode">OpenCode (<code>permission/policy.ts</code>:66-89)</button>
   </div>
   <div class="code-tab-panel active" data-panel="codex"><pre><code class="language-rust">// codex-rs/core/src/tools/orchestrator.rs:150-186 (授权与物理强制解耦)
 let permissions = if executor_managed_process_sandbox {
@@ -280,6 +308,31 @@ export async function resolveProjectTrusted(options: ResolveProjectTrustedOption
 //    Linux -&gt; bubblewrap / Landlock；macOS -&gt; Seatbelt；Windows -&gt; ACL runner
 //    若配置要求隔离而本机缺少沙箱能力，直接报错 Fail-Closed 绝不悄悄裸跑
 // 2. 边界审计注意：MCP stdio 服务走 StdioClientTransport，默认不经过 ctx.sandbox.confine()</code></pre></div>
+  <div class="code-tab-panel" data-panel="opencode" hidden><pre><code class="language-ts">// packages/core/src/permission/policy.ts:66-89 (策略代数与 Wildcard 末条覆盖)
+function matchLast(rules: Permission.Ruleset, action: string, resource: string): Permission.Rule | undefined {
+  const ignoreCase = ignoresCase(action, resource)
+  return rules.findLast(
+    (rule) =&gt; Wildcard.match(action, rule.action) &amp;&amp; Wildcard.match(resource, rule.resource, ignoreCase),
+  )
+}
+
+function evaluateRule(policy: Policy, action: string, resource: string): Permission.Rule | undefined {
+  switch (policy._tag) {
+    case &quot;rules&quot;:
+      return matchLast(policy.rules, action, resource)
+    case &quot;override&quot;:
+      return matchLast(policy.next, action, resource) ?? evaluateRule(policy.base, action, resource)
+    case &quot;fallback&quot;: {
+      const primary = evaluateRule(policy.base, action, resource)
+      if (primary !== undefined &amp;&amp; primary.effect !== &quot;ask&quot;) return primary
+      return evaluateRule(policy.secondary, action, resource) ?? primary
+    }
+  }
+}
+
+export function evaluate(policy: Policy, action: string, resource: string): Permission.Rule {
+  return evaluateRule(policy, action, resource) ?? { action, resource: &quot;*&quot;, effect: &quot;ask&quot; }
+}</code></pre></div>
 </div>
 
         <hr />
@@ -345,13 +398,14 @@ export async function resolveProjectTrusted(options: ResolveProjectTrustedOption
         <ul class="toc-list" id="toc-list">
         <li class="toc-level-2"><a href="#authorization-and-enforcement">一、核心命题：「弹窗询问用户」不是安全边界，「内核物理隔离」才是</a></li>
         <li class="toc-level-2"><a href="#security-model-evolution">二、设计思想演化：从「命令黑名单」到「不可逃逸进程树」</a></li>
-        <li class="toc-level-2"><a href="#per-system-security-flows">四大系统安全拦截与沙箱裁决流（Mermaid）</a></li>
-        <li class="toc-level-2"><a href="#harness-security-mechanisms">三、四大系统安全与隔离机制源码解剖</a></li>
+        <li class="toc-level-2"><a href="#per-system-security-flows">五大系统安全拦截与沙箱裁决流（Mermaid）</a></li>
+        <li class="toc-level-2"><a href="#harness-security-mechanisms">三、五大系统安全与隔离机制源码解剖</a></li>
         <li class="toc-level-3"><a href="#codex-security">1. OpenAI Codex：正交双轴的工业级教科书</a></li>
         <li class="toc-level-3"><a href="#deepseek-security">2. DeepSeek Harness：插件化的双维度与一个值得警惕的边界缺口</a></li>
         <li class="toc-level-3"><a href="#claude-code-security">3. Claude Code：高密度规则控制面与受限作用域的 Bash 沙箱</a></li>
         <li class="toc-level-3"><a href="#pi-security">4. Pi：启动期 ProjectTrust 门控 + 外部微虚拟机边界（Gondolin）</a></li>
-        <li class="toc-level-2"><a href="#security-code-comparison">四、四大系统安全实现关键代码对比</a></li>
+        <li class="toc-level-3"><a href="#opencode-security">5. OpenCode：可组合策略代数（PermissionPolicy）与手写 ShellScan</a></li>
+        <li class="toc-level-2"><a href="#security-code-comparison">四、五大系统安全实现关键代码对比</a></li>
         <li class="toc-level-2"><a href="#security-tradeoffs">五、系统工程权衡与反模式警示</a></li>
         <li class="toc-level-3"><a href="#checklist">本章要点 Checklist</a></li>
       </ul>

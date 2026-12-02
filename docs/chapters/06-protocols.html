@@ -6,7 +6,7 @@
   <title>第 06 章：交互协议栈——LLM Wire、MCP、ACP 与 RPC | Agent Harness 架构深潜</title>
   <script src="../assets/mermaid.min.js"></script>
   <script src="../assets/app.js?v=20261202"></script>
-  <link rel="stylesheet" href="../assets/styles.css?v=20261202">
+  <link rel="stylesheet" href="../assets/styles.css?v=20261202-2">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到正文</a>
@@ -23,7 +23,7 @@
       <button class="sidebar-close" type="button" aria-label="关闭章节目录">×</button>
       <header class="sidebar-brand">
         <a class="brand-title" id="sidebar-title" href="../index.html">Agent Harness 架构深潜</a>
-        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code</span>
+        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code · OpenCode</span>
       </header>
       <div class="sidebar-tools">
         <input id="sidebar-filter" type="search" placeholder="搜索章节" aria-label="搜索章节" aria-controls="chapter-list" autocomplete="off">
@@ -84,10 +84,11 @@
         <p>下行跨模型迁移、横向 MCP OAuth 刷新防重入、以及上行 RPC/App-Server/ACP 控制面时序图如下：</p>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
-    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="p-ai">Pi <code>transformMessages</code> &amp;amp; MCP</button>
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="p-ai">Pi <code>transformMessages</code> &amp; MCP</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="p-codex">Codex App-Server 时序</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="p-dsh">DeepSeek ACP 交互流</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="p-claude">Claude MCP 与策略控制</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="p-opencode">OpenCode OpenAPI + SSE + ACP</button>
   </div>
   <div class="code-tab-panel active" data-panel="p-ai"><div class="mermaid-card">
   <div class="mermaid-header">
@@ -178,8 +179,24 @@
   Hint --&gt; Mods[&quot;每次调用过 tool.call -&gt; tool.check -&gt; tool.run&quot;]</pre>
   </div>
 </div></div>
+  <div class="code-tab-panel" data-panel="p-opencode" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">OpenCode 三层协议栈：Route Wire + StreamableHTTP MCP + HttpApi/SSE</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart LR
+  Host[&quot;OpenTUI / Desktop / ACP Bridge&quot;] -- &quot;Generated ClientApi / ServerFetch&quot; --&gt; HttpSrv[&quot;Effect HttpApi (/openapi.json) + /api/event SSE&quot;]
+  HttpSrv --&gt; Core[&quot;SessionStep + Tool.Service&quot;]
+  Core -- &quot;L1 Route Wire&quot; --&gt; AI[&quot;@opencode/ai (OpenAI WS/SSE · Anthropic 4xCache · DeepSeek)&quot;]
+  Core -- &quot;L2 MCP&quot; --&gt; MCP[&quot;McpStdio / StreamableHTTP + OAuth (server_tool 策略校验 -&gt; 原始名调用)&quot;]</pre>
+  </div>
+</div></div>
 </div>
-        <h2 id="source-analysis">三、四大系统三层协议源码解剖</h2>
+        <h2 id="source-analysis">三、五大系统三层协议源码解剖</h2>
         <h3 id="downstream-llm-wire">1. 下行协议与跨模型思考链回放（<code>pi-ai</code>）</h3>
         <p>在多模型切换与思考链（Extended Thinking / Reasoning）普及后，最大的技术难点在于：<strong>如果用户在第 5 轮把模型从 Claude 切换成 GPT 或 Gemini，第 1～4 轮里带密码学签名的思考块怎么办？</strong></p>
         <p>Pi 在 <a href="https://github.com/earendil-works/pi/blob/main/packages/ai/src/api/transform-messages.ts" target="_blank" rel="noopener noreferrer">packages/ai/src/api/transform-messages.ts</a> 中给出了教科书级的答案：</p>
@@ -202,7 +219,7 @@
           <li><strong>工具名清洗与哈希防碰撞</strong>：<a href="https://github.com/earendil-works/pi/blob/main/packages/mcp/src/naming.ts#L16" target="_blank" rel="noopener noreferrer">naming.ts</a> 中的 <code>createMcpToolName</code> 将名称统一规范为 <code>mcp__&lt;server&gt;__&lt;tool&gt;</code>；一旦超过 <strong>64 字符</strong>（部分 LLM API 的函数名硬上限）或清洗后与现有工具碰撞（例如 <code>a-b</code> 与 <code>a_b</code>），立即追加原始 <code>(server, tool)</code> 拼接后的 <strong>8 位 SHA-256 十六进制哈希</strong>。</li>
           <li><strong>双层负载限流</strong>：<code>DEFAULT_MAX_MESSAGE_BYTES</code> 在传输层卡死 <strong>16 MiB</strong> 单帧上限防止 OOM；<code>limitMcpContent</code>（<a href="https://github.com/earendil-works/pi/blob/main/packages/mcp/src/output-limit.ts#L24" target="_blank" rel="noopener noreferrer">output-limit.ts</a>）在入模型前把合并文本按 UTF-8 边界截断为首尾 <strong>20 KiB</strong> 并附带完整落盘路径。</li>
         </ol>
-        <h3 id="upstream-control">3. 上行控制协议：Pi RPC vs Codex App-Server vs DeepSeek ACP</h3>
+        <h3 id="upstream-control">3. 上行控制协议：Pi RPC vs Codex App-Server vs DeepSeek ACP vs OpenCode HttpApi+SSE</h3>
         <div class="table-wrap" role="region" aria-labelledby="upstream-control" tabindex="0">
           <table class="comparison-table" aria-labelledby="upstream-control">
             <thead>
@@ -211,6 +228,7 @@
                 <th scope="col">Pi RPC (<code>rpc-mode.ts</code>)</th>
                 <th scope="col">Codex App-Server (<code>app-server</code>)</th>
                 <th scope="col">DeepSeek Harness ACP (<code>acp-app</code>)</th>
+                <th scope="col">OpenCode HttpApi + ACP (<code>packages/server</code>)</th>
               </tr>
             </thead>
             <tbody>
@@ -219,30 +237,40 @@
                 <td><code>stdin</code> / <code>stdout</code> 换行符分隔 JSONL（配合 <code>output-guard.ts</code> 保护 stdout）</td>
                 <td>统一抽象 <code>AppServerTransport</code>：stdio、Unix socket、WebSocket、进程内直连 <code>in_process::start</code></td>
                 <td>默认换行分隔 stdio，通过 <code>createAcpAgentApp()</code> 与其他端（Web/SDK）共享同一底层 Session</td>
+                <td>Effect <code>HttpApiBuilder</code>（<code>/openapi.json</code>）+ <code>GET /api/event</code> SSE（15s 心跳）+ 嵌入式 <code>ServerFetch</code> + 独立 <code>cli/src/acp</code> NDJSON 桥</td>
               </tr>
               <tr>
                 <th scope="row"><strong>核心领域模型</strong></th>
                 <td>命令响应（Command ID 关联）+ <code>AgentSessionEvent</code> 流 + <code>agent_settled</code></td>
                 <td>强类型三层模型：<strong><code>Thread</code> → <code>Turn</code> → <code>ThreadItem</code></strong>；提供 <code>ThreadHistoryBuilder</code> 与 Schema 导出</td>
                 <td>标准 ACP 生命周期：<code>initialize</code>、<code>session/new/list/resume</code>、<code>session/update</code> 增量通知</td>
+                <td>编译期生成的 Typed Promise/Effect <code>ClientApi</code>（覆盖 Session/Prompt/Permission）+ ACP <code>sessionUpdate</code>/<code>requestPermission</code></td>
               </tr>
               <tr>
                 <th scope="row"><strong>人机交互桥接</strong></th>
                 <td><strong>扩展 UI 子协议</strong>：<code>createDialogPromise</code> 发送 <code>extension_ui_request</code>，挂起等待带超时/默认值的 <code>extension_ui_response</code></td>
                 <td><strong>双向审批请求</strong>：App-Server 挂起 Turn 等待客户端返回 <code>ReviewDecision</code></td>
                 <td><strong>权限桥接</strong>：审批监听器转发为标准 <code>session/request_permission</code>；还支持客户端下发 <code>mountAcpMcpServers()</code></td>
+                <td>所有客户端订阅 <code>Permission.Event.Asked</code> SSE/ACP <code>requestPermission</code>，回复写入服务端仲裁</td>
               </tr>
             </tbody>
           </table>
         </div>
+        <h3 id="opencode-protocol-stack">4. OpenCode：编译期 OpenAPI + SSE 实时总线与路由级 Wire Lowering</h3>
+        <ul>
+          <li><strong>L1 路由级 Wire Lowering（<code>packages/ai</code>）</strong>：核心并不依赖泛用适配层，而是按模型包路由到具体协议 lowering（<a href="https://github.com/anomalyco/opencode/blob/dev/packages/ai/src/providers/openai.ts#L30" target="_blank" rel="noopener noreferrer">openai.ts</a> 注册 Responses SSE/WebSocket 与 Chat 双路由；<a href="https://github.com/anomalyco/opencode/blob/dev/packages/ai/src/protocols/anthropic-messages.ts#L538" target="_blank" rel="noopener noreferrer">anthropic-messages.ts</a> 跨 tools/system/messages 插入最多 4 个显式 <code>cacheControl</code> 断点；<a href="https://github.com/anomalyco/opencode/blob/dev/packages/ai/src/providers/deepseek.ts#L25" target="_blank" rel="noopener noreferrer">deepseek.ts</a> 保留历史 reasoning）；同时在 <a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/plugin/provider/chatgpt.ts#L316" target="_blank" rel="noopener noreferrer">plugin/provider/chatgpt.ts</a> 为订阅直连配置了 zstd 压缩与 Codex 会话请求头。</li>
+          <li><strong>L2 MCP 传输与名空间隔离</strong>：<a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/mcp/stdio.ts#L101" target="_blank" rel="noopener noreferrer">mcp/stdio.ts</a> 与 <a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/mcp/client.ts#L534" target="_blank" rel="noopener noreferrer">mcp/client.ts</a> 覆盖本地 stdio JSON-RPC 与远程 <code>StreamableHTTPClientTransport</code>（支持 OAuth 与自定义 header）。注册到工具表时统一使用 <code>&lt;normalized-server&gt;_&lt;normalized-tool&gt;</code> 进行权限校验，转发给外部 MCP Server 时则还原回原始工具名（<a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/tool/mcp.ts#L39" target="_blank" rel="noopener noreferrer">tool/mcp.ts</a>）。</li>
+          <li><strong>L3 OpenAPI 代码生成 + SSE + ACP</strong>：服务端经 <code>HttpApiBuilder</code> 暴露规范（<a href="https://github.com/anomalyco/opencode/blob/dev/packages/server/src/routes.ts#L247" target="_blank" rel="noopener noreferrer">server/routes.ts</a>），<a href="https://github.com/anomalyco/opencode/blob/dev/packages/client/script/generate.ts#L59" target="_blank" rel="noopener noreferrer">client/script/generate.ts</a> 直接生成 Promise 与 Effect 双客户端；<code>GET /api/event</code> 附带 15 秒 SSE 心跳保活（<a href="https://github.com/anomalyco/opencode/blob/dev/packages/server/src/handlers/event.ts#L11" target="_blank" rel="noopener noreferrer">handlers/event.ts</a>）；编辑器集成则由 <a href="https://github.com/anomalyco/opencode/blob/dev/packages/cli/src/acp/agent.ts#L76" target="_blank" rel="noopener noreferrer">cli/src/acp/agent.ts</a> 通过 stdin/stdout NDJSON 连接同一套 standalone server。</li>
+        </ul>
         <hr />
         <h2 id="protocol-snippets">四、协议片段与数据流对照</h2>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
-    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi-ai">Pi (<code>transform-messages.ts</code> &amp;amp; <code>naming.ts</code>)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (<code>app-server/message_processor.rs</code> &amp;amp; <code>in_process.rs</code>)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (<code>acp/src/index.ts</code> &amp;amp; <code>session.ts</code>)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude (<code>managed-mcp-hipaa.json</code> &amp;amp; <code>ch15-mcp.md</code>)</button>
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi-ai">Pi (<code>transform-messages.ts</code> &amp; <code>naming.ts</code>)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (<code>app-server/message_processor.rs</code> &amp; <code>in_process.rs</code>)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (<code>acp/src/index.ts</code> &amp; <code>session.ts</code>)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude (<code>managed-mcp-hipaa.json</code> &amp; <code>ch15-mcp.md</code>)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="opencode">OpenCode (<code>handlers/event.ts</code>:11-34)</button>
   </div>
   <div class="code-tab-panel active" data-panel="pi-ai"><pre><code class="language-ts">// packages/ai/src/api/transform-messages.ts:31 (Anthropic 错误结果图片拆分)
 export function splitErrorToolResultImages(msg: ToolResultMessage): SplitErrorToolResult | undefined {
@@ -276,6 +304,31 @@ export function splitErrorToolResultImages(msg: ToolResultMessage): SplitErrorTo
 }
 // 配合 settings-hipaa.json 中的 &quot;allowManagedMcpServersOnly&quot;: true，
 // 彻底阻断开发者本地 .mcp.json 挂载未审计的第三方 MCP Server</code></pre></div>
+  <div class="code-tab-panel" data-panel="opencode" hidden><pre><code class="language-ts">// packages/server/src/handlers/event.ts:11-36 (SSE 事件流与 15s 心跳保活)
+    return handlers.handleRaw(&quot;event.subscribe&quot;, (ctx) =&gt;
+      Effect.gen(function* () {
+        const output = Stream.unwrap(
+          feed
+            .subscribe(ctx.query.types)
+            .pipe(
+              Effect.map((subscription) =&gt;
+                Stream.make(
+                  EventFeed.frame({
+                    id: Event.ID.create(),
+                    type: &quot;server.connected&quot;,
+                    data: { stream: subscription.id },
+                  }),
+                ).pipe(Stream.concat(subscription.events)),
+              ),
+            ),
+        )
+        const heartbeat = Stream.tick(&quot;15 seconds&quot;).pipe(Stream.map(() =&gt; &quot;: heartbeat\n\n&quot;))
+        return HttpServerResponse.stream(
+          output.pipe(Stream.merge(heartbeat, { haltStrategy: &quot;left&quot; }), Stream.encodeText),
+          {
+            contentType: &quot;text/event-stream&quot;,
+            headers: {
+              &quot;Cache-Control&quot;: &quot;no-cache, no-transform&quot;,</code></pre></div>
 </div>
 
         <hr />
@@ -340,10 +393,11 @@ export function splitErrorToolResultImages(msg: ToolResultMessage): SplitErrorTo
         <li class="toc-level-2"><a href="#protocol-thesis">一、核心命题：三层协议解耦，决定了一个 Agent 是「一次性玩具」还是「可扩展平台」</a></li>
         <li class="toc-level-2"><a href="#protocol-evolution">二、设计思想演化：从「百家 SDK 大杂烩」到「协议最小公倍数」</a></li>
         <li class="toc-level-2"><a href="#per-system-protocol-flows">三层交互协议关键时序与状态流（Mermaid）</a></li>
-        <li class="toc-level-2"><a href="#source-analysis">三、四大系统三层协议源码解剖</a></li>
+        <li class="toc-level-2"><a href="#source-analysis">三、五大系统三层协议源码解剖</a></li>
         <li class="toc-level-3"><a href="#downstream-llm-wire">1. 下行协议与跨模型思考链回放（pi-ai）</a></li>
         <li class="toc-level-3"><a href="#lateral-mcp">2. 横向协议：MCP 客户端栈的工程硬骨头（pi-mcp · Codex · DSH · Claude）</a></li>
-        <li class="toc-level-3"><a href="#upstream-control">3. 上行控制协议：Pi RPC vs Codex App-Server vs DeepSeek ACP</a></li>
+        <li class="toc-level-3"><a href="#upstream-control">3. 上行控制协议：Pi RPC vs Codex App-Server vs DeepSeek ACP vs OpenCode HttpApi+SSE</a></li>
+        <li class="toc-level-3"><a href="#opencode-protocol-stack">4. OpenCode：编译期 OpenAPI + SSE 实时总线与路由级 Wire Lowering</a></li>
         <li class="toc-level-2"><a href="#protocol-snippets">四、协议片段与数据流对照</a></li>
         <li class="toc-level-2"><a href="#tradeoffs-and-antipatterns">五、系统工程权衡与反模式警示</a></li>
         <li class="toc-level-3"><a href="#checklist">本章要点 Checklist</a></li>

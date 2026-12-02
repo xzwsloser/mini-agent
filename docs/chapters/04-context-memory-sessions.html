@@ -6,7 +6,7 @@
   <title>第 04 章：上下文工程、记忆系统与树状会话 | Agent Harness 架构深潜</title>
   <script src="../assets/mermaid.min.js"></script>
   <script src="../assets/app.js?v=20261202"></script>
-  <link rel="stylesheet" href="../assets/styles.css?v=20261202">
+  <link rel="stylesheet" href="../assets/styles.css?v=20261202-2">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到正文</a>
@@ -23,7 +23,7 @@
       <button class="sidebar-close" type="button" aria-label="关闭章节目录">×</button>
       <header class="sidebar-brand">
         <a class="brand-title" id="sidebar-title" href="../index.html">Agent Harness 架构深潜</a>
-        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code</span>
+        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code · OpenCode</span>
       </header>
       <div class="sidebar-tools">
         <input id="sidebar-filter" type="search" placeholder="搜索章节" aria-label="搜索章节" aria-controls="chapter-list" autocomplete="off">
@@ -78,7 +78,7 @@
           <li><strong>文件系统即外部长期记忆</strong>：相比充满噪声的向量模糊检索，把大块产物、计划清单和主题笔记直接写成结构化的本地 Markdown 文件（如 <code>AGENTS.md</code>、<code>MEMORY.md</code>），让 Agent 用 <code>read</code> / <code>grep</code> 精确按需拉取，既可控又可审计。</li>
         </ol>
         <hr />
-        <h2 id="per-system-memory-flowcharts">四大系统会话投影与压缩流程图（Mermaid）</h2>
+        <h2 id="per-system-memory-flowcharts">五大系统会话投影与压缩流程图（Mermaid）</h2>
         <p>理解「磁盘存储格式」与「请求时视图投影」如何分离，是掌控长程上下文工程的关键：</p>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
@@ -86,6 +86,7 @@
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="m4-codex">Codex Rollout 与后台记忆</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="m4-dsh">DeepSeek <code>Session</code> 与 Pruner</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="m4-claude">Claude 5 级上下文缩减</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="m4-opencode">OpenCode SQLite WAL 与 Git 快照</button>
   </div>
   <div class="code-tab-panel active" data-panel="m4-pi"><div class="mermaid-card">
   <div class="mermaid-header">
@@ -164,8 +165,27 @@
   L4 --&gt; L5[&quot;Level 5: auto-compact 摘要 (3 次熔断)&quot;]</pre>
   </div>
 </div></div>
+  <div class="code-tab-panel" data-panel="m4-opencode" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">OpenCode Drizzle SQLite 三表、预算压缩裁剪与 Snapshot 回退</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart LR
+  SQL[&quot;SQLite WAL: Session / Message(seq) / Part(ordinal)&quot;] --&gt; Hist[&quot;读取最近可重放 Compaction Checkpoint&quot;]
+  Hist --&gt; Ceiling{&quot;估算 Token &gt;= Ceiling?&quot;}
+  Ceiling -- &quot;Yes&quot; --&gt; Comp[&quot;SessionCompaction: 复用/Provider原生/本地摘要 + 旧输出预算裁剪&quot;]
+  Ceiling -- &quot;No&quot; --&gt; Instr[&quot;加载 global AGENTS.md/CLAUDE.md -&gt; upward project&quot;]
+  Comp --&gt; Instr
+  Step[&quot;每次 Step 首尾&quot;] --&gt; Snap[&quot;Snapshot.capture() 写入影子 Git 仓库&quot;]
+  Snap -- &quot;用户回退&quot; --&gt; Rev[&quot;SessionRevert + FSUtil.contains -&gt; Git.tree.restore()&quot;]</pre>
+  </div>
+</div></div>
 </div>
-        <h2 id="source-analysis">三、四大系统上下文、会话与记忆源码解剖</h2>
+        <h2 id="source-analysis">三、五大系统上下文、会话与记忆源码解剖</h2>
         <h3 id="pi-session-tree">1. Pi：JSONL 树状会话、<code>declareToolChanges</code> 与缓存预热经济学</h3>
         <p>Pi 在上下文与会话设计上做出了本手册最值得借鉴的两项原创贡献：</p>
         <ul>
@@ -206,14 +226,21 @@
           <li><strong>多级指令与 <code>MEMORY.md</code> 索引机制</strong>：官方仓库与文档确认了组织托管指令、用户 <code>~/.claude/CLAUDE.md</code>、项目 <code>CLAUDE.md</code> / <code>.claude/CLAUDE.md</code>、<code>CLAUDE.local.md</code> 以及按文件路径条件触发的 <code>.claude/rules/</code>（<code>paths:</code> frontmatter）与 <code>@path</code> 相对引用；开启 Auto-Memory 后，每个项目拥有 <code>~/.claude/projects/&lt;project&gt;/memory/MEMORY.md</code>（首屏索引硬限制 <strong>200 行或 25 KB</strong>，Git Worktree 共享同一记忆目录），详细主题笔记按需读取。社区重构研究则揭示其内部还结合轻量模型筛选器（最多召回 5 条相关笔记）以减少无关记忆注入。</li>
           <li><strong>5 级上下文缩减梯度（<code>book/ch05-agent-loop.md</code>）</strong>：按从轻到重依次触发：<code>applyToolResultBudget()</code>（单结果限流卸载） → <code>snip</code> 旧消息 → <strong><code>microcompact</code></strong>（按 <code>tool_use_id</code> 精确淘汰早期冗余工具结果，重构指出其甚至追踪 <code>cache_deleted_input_tokens</code> 来核算缓存失效代价） → 区间折叠（<code>collapse</code>） → 全量摘要 <code>auto-compact</code>（配合官方确认的 3 次失败熔断器）。</li>
         </ul>
+        <h3 id="opencode-snapshot-memory">5. OpenCode：Drizzle SQLite WAL 三表模型、预算压缩裁剪与影子 Git <code>Snapshot</code></h3>
+        <ul>
+          <li><strong>关系型会话模型（<a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/session/sql.ts#L26" target="_blank" rel="noopener noreferrer">session/sql.ts</a>）</strong>：不同于 Pi/Codex 的纯文件 JSONL，OpenCode 在 SQLite WAL 上用 Drizzle ORM 维护 <code>SessionTable</code>、<code>SessionMessageTable</code>（按 <code>(session_id, seq)</code> 唯一排序）与 <code>SessionPartTable</code>（复合主键 <code>(message_id, ordinal)</code>，按 Part 追踪 <code>call_id</code> 与 JSON <code>data</code>）。当前 v2 中每个工具 Part 的状态演进为 <code>streaming / running / completed / error</code> 四态。</li>
+          <li><strong>压缩裁剪与指令发现</strong>：<a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/session/compaction.ts#L307" target="_blank" rel="noopener noreferrer">compaction.ts</a> 在触发上限后支持复用后台摘要、调用模型商原生压缩端点，或写入带 <code>keepID</code> 的本地摘要 checkpoint；旧工具输出的降噪不再单独修改磁盘记录，而是在生成压缩请求 transcript 时按预算优先压缩或省略早期 exchange 的 tool result（<a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/session/history.ts#L202" target="_blank" rel="noopener noreferrer">history.ts</a>）。指令发现（<a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/instruction-discovery.ts#L127" target="_blank" rel="noopener noreferrer">instruction-discovery.ts</a>）依次合并全局 <code>AGENTS.md</code>（开启兼容时回退 <code>~/.claude/CLAUDE.md</code>）与自底向上遍历的项目指令，刻意未将 <code>CONTEXT.md</code> 列入默认自动扫描列表。</li>
+          <li><strong>影子 Git 仓库快照（文件级撤销与安全回滚）</strong>：OpenCode 最具工程亮点的记忆/安全机制之一是 <a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/snapshot.ts#L212" target="_blank" rel="noopener noreferrer">snapshot.ts</a> 与 <a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/session/revert.ts#L31" target="_blank" rel="noopener noreferrer">revert.ts</a>：在每步执行前后向独立维护的影子 Git 仓库捕获树对象与变更列表，回退会话消息时可以精确计算受影响文件最早相关 step 的树快照，经 <code>FSUtil.contains</code> 防越界检查后用 <code>Git.tree.restore</code> 一键还原工作区文件——即使不污染用户正常的 <code>git log</code> 也能实现物理文件撤回。</li>
+        </ul>
         <hr />
-        <h2 id="context-mechanisms">四、四大系统上下文与记忆机制对照</h2>
+        <h2 id="context-mechanisms">四、五大系统上下文与记忆机制对照</h2>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
     <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi">Pi (<code>session-manager.ts</code>:546 &amp; <code>cache-warming.ts</code>)</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (<code>agents_md.rs</code>:201 &amp; <code>rollout</code>)</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (<code>session/src/index.ts</code>:778 &amp; <code>Pruner</code>)</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude (<code>CHANGELOG.md</code> &amp; <code>ch05</code>/<code>ch11</code>)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="opencode">OpenCode (<code>snapshot.ts</code>:212-233)</button>
   </div>
   <div class="code-tab-panel active" data-panel="pi"><pre><code class="language-ts">// packages/coding-agent/src/core/session-manager.ts:546-575 (非破坏性投影)
 export function buildSessionProjection(
@@ -257,6 +284,29 @@ export function buildSessionProjection(
 // 2. 上下文缩减遵循由轻到重梯度：
 //    applyToolResultBudget -&gt; snip -&gt; microcompact (按 tool_use_id 精确驱逐并追踪 cache_deleted_input_tokens)
 //    -&gt; collapse -&gt; auto-compact (摘要替换)</code></pre></div>
+  <div class="code-tab-panel" data-panel="opencode" hidden><pre><code class="language-ts">// packages/core/src/snapshot.ts:212-233 (工作区边界校验 + 影子 Git 仓库文件恢复)
+    const plan = Effect.fnUntraced(function* (worktree: AbsolutePath, input: RestoreInput) {
+      const files = new Map&lt;RelativePath, Git.TreeID&gt;()
+      for (const [file, snapshot] of input.files) {
+        const absolute = path.resolve(worktree, file)
+        if (!FSUtil.contains(worktree, absolute))
+          return yield* new Error({ operation: &quot;restore&quot;, message: `Path escapes the project: ${file}` })
+        files.set(file, Git.TreeID.make(snapshot))
+      }
+      return files
+    })
+
+    const restore = Effect.fn(&quot;Snapshot.restore&quot;)(function* (input: RestoreInput) {
+      if (!enabled()) return yield* new Error({ operation: &quot;restore&quot;, message: &quot;Snapshots are disabled&quot; })
+      const repo = yield* repository.pipe(Effect.mapError((cause) =&gt; failure(&quot;restore&quot;, cause)))
+      yield* git.tree
+        .restore({ repository: repo.snapshotRepository, files: yield* plan(repo.worktree, input) })
+        .pipe(Effect.mapError((cause) =&gt; failure(&quot;restore&quot;, cause)))
+    })
+
+    return Service.of({ transform: state.transform, reload: state.reload, capture, files, diff, restore })
+  }).pipe(Effect.withSpan(&quot;Snapshot.boot&quot;)),
+)</code></pre></div>
 </div>
 
         <hr />
@@ -321,13 +371,14 @@ export function buildSessionProjection(
         <ul class="toc-list" id="toc-list">
         <li class="toc-level-2"><a href="#context-thesis">一、核心命题：上下文工程的本质是「KV-Cache 经济学」与「抗衰减内存管理」</a></li>
         <li class="toc-level-2"><a href="#context-engineering">二、设计思想演化：从 Prompt Engineering 到 Context Engineering</a></li>
-        <li class="toc-level-2"><a href="#per-system-memory-flowcharts">四大系统会话投影与压缩流程图（Mermaid）</a></li>
-        <li class="toc-level-2"><a href="#source-analysis">三、四大系统上下文、会话与记忆源码解剖</a></li>
+        <li class="toc-level-2"><a href="#per-system-memory-flowcharts">五大系统会话投影与压缩流程图（Mermaid）</a></li>
+        <li class="toc-level-2"><a href="#source-analysis">三、五大系统上下文、会话与记忆源码解剖</a></li>
         <li class="toc-level-3"><a href="#pi-session-tree">1. Pi：JSONL 树状会话、declareToolChanges 与缓存预热经济学</a></li>
         <li class="toc-level-3"><a href="#codex-rollout-memory">2. OpenAI Codex：Rollout 重建、AGENTS.md 发现链与两阶段提取记忆</a></li>
         <li class="toc-level-3"><a href="#deepseek-session-projection">3. DeepSeek Harness：Session.deriveMessages() 增量投影与微修剪插件</a></li>
         <li class="toc-level-3"><a href="#claude-memory-compaction">4. Claude Code：5 级缩减管线、CLAUDE.md 与 MEMORY.md 按需索引</a></li>
-        <li class="toc-level-2"><a href="#context-mechanisms">四、四大系统上下文与记忆机制对照</a></li>
+        <li class="toc-level-3"><a href="#opencode-snapshot-memory">5. OpenCode：Drizzle SQLite WAL 三表模型、预算压缩裁剪与影子 Git Snapshot</a></li>
+        <li class="toc-level-2"><a href="#context-mechanisms">四、五大系统上下文与记忆机制对照</a></li>
         <li class="toc-level-2"><a href="#tradeoffs-and-antipatterns">五、系统工程权衡与反模式警示</a></li>
         <li class="toc-level-3"><a href="#checklist">本章要点 Checklist</a></li>
       </ul>

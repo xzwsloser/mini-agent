@@ -6,7 +6,7 @@
   <title>第 03 章：工具系统、执行调度与 CodeMode</title>
   <script src="../assets/mermaid.min.js"></script>
   <script src="../assets/app.js?v=20261202"></script>
-  <link rel="stylesheet" href="../assets/styles.css?v=20261202">
+  <link rel="stylesheet" href="../assets/styles.css?v=20261202-2">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到正文</a>
@@ -23,7 +23,7 @@
       <button class="sidebar-close" type="button" aria-label="关闭章节目录">×</button>
       <header class="sidebar-brand">
         <a class="brand-title" id="sidebar-title" href="../index.html">Agent Harness 架构深潜</a>
-        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code</span>
+        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code · OpenCode</span>
       </header>
       <div class="sidebar-tools">
         <input id="sidebar-filter" type="search" placeholder="搜索章节" aria-label="搜索章节" aria-controls="chapter-list" autocomplete="off">
@@ -78,14 +78,15 @@
           <li><strong>Cloudflare / Anthropic / Pi / DSH 的「CodeMode / PTC」</strong>：正如 Cloudflare 在其 Code Mode 工程博客与学术界 <em>CodeAct</em> 论文所证明的：<strong>大模型写 TypeScript/Python 循环与过滤代码的能力，远强于通过十几个回合的 JSON-RPC 往返充当人肉胶水</strong>。与其让模型调用 <code>listIssues</code> → 把 500 条 JSON 吐回上下文 → 再调 10 次 <code>getIssue</code>，不如只暴露 <code>run_code</code> / Typed SDK，让模型一次写出 <code>Promise.all</code> 并只 <code>console.log</code> 最终摘要。</li>
         </ol>
         <hr />
-        <h2 id="per-system-tool-flowcharts">四大系统工具调度与执行流水线（Mermaid）</h2>
-        <p>在同一个 Turn 模型并发吐出多个工具调用（如 <code>[Read, Grep, Edit, Read]</code>）时，四套系统分别给出了不同的并发粒度与安全隔离路径：</p>
+        <h2 id="per-system-tool-flowcharts">五大系统工具调度与执行流水线（Mermaid）</h2>
+        <p>在同一个 Turn 模型并发吐出多个工具调用（如 <code>[Read, Grep, Edit, Read]</code>）时，五套系统分别给出了不同的并发粒度与安全隔离路径：</p>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
     <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="t-pi">Pi 工具调度与 CodeMode</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="t-codex">Codex <code>RwLock</code> 调度</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="t-dsh">DeepSeek <code>ToolStep</code> 管线</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="t-claude">Claude 邻接安全分批</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="t-opencode">OpenCode Effect 并发与截断</button>
   </div>
   <div class="code-tab-panel active" data-panel="t-pi"><div class="mermaid-card">
   <div class="mermaid-header">
@@ -172,8 +173,28 @@
   Budget -- &quot;未超&quot; --&gt; Return[&quot;tool_result 返回 query()&quot;]</pre>
   </div>
 </div></div>
+  <div class="code-tab-panel" data-panel="t-opencode" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">OpenCode Snapshot 过滤 -&gt; Forked Fiber -&gt; ToolOutput.truncate</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart LR
+  Snap[&quot;Tool.snapshot(): 权限过滤 + CodeMode 集合&quot;] --&gt; Call[&quot;tool-call (本地 vs providerExecuted)&quot;]
+  Call -- &quot;providerExecuted&quot; --&gt; Skip[&quot;跳过本地执行&quot;]
+  Call -- &quot;local&quot; --&gt; Repair[&quot;tool-input-repair: bash/Bash -&gt; shell&quot;]
+  Repair --&gt; Fork[&quot;Effect.forkScoped 并行执行 + Effect/Zod 解码&quot;]
+  Fork --&gt; Trunc{&quot;ToolOutput.truncate (2000行 / 50KiB)?&quot;}
+  Trunc -- &quot;超限&quot; --&gt; Spill[&quot;写入 global.data/tool-output (7d 保留)&quot;]
+  Trunc -- &quot;未超&quot; --&gt; Pub[&quot;publisher.toolExecution -&gt; Tool.Success/Failed&quot;]
+  Spill --&gt; Pub</pre>
+  </div>
+</div></div>
 </div>
-        <h2 id="four-tool-schedulers">三、四大系统工具调度与输出防护源码解剖</h2>
+        <h2 id="four-tool-schedulers">三、五大系统工具调度与输出防护源码解剖</h2>
         <h3 id="pi-tool-scheduling">1. Pi：整轮串行退化、文件写锁队列与 <code>pi-codemode</code> QuickJS 隔离</h3>
         <ul>
           <li><strong>4 工具精巧实现（<code>packages/coding-agent/src/core/tools/</code>）</strong>：
@@ -203,14 +224,21 @@
           <li><strong>邻接屏障算法</strong>：根据重构研究 <code>book/ch07-concurrency.md</code>，<code>partitionToolCalls()</code> 扫描模型发出的工具序列时，把<strong>连续的并发安全工具</strong>（如 <code>Read</code>、<code>Grep</code>、<code>Glob</code>、只读判定通过的 <code>Bash</code>）合并为同一并发批次（历史上限 10）；一旦遇到非并发安全工具（<code>Edit</code>、<code>Write</code>、未知或解析失败的调用），立刻构成一个<strong>排他屏障（Barrier）</strong>。对于序列 <code>[Read, Grep, Edit, Read]</code>，前两个并发执行，<code>Edit</code> 独占等待前两者完成后执行，最后一个 <code>Read</code> 在 <code>Edit</code> 结束后启动。这比 Pi 的「一粒老鼠屎坏一锅汤（全轮串行）」保留了更高的批内并行度。</li>
           <li><strong>输出预算与持久化卸载</strong>：重构与官方 <code>CHANGELOG.md</code> 均表明其对 <code>Bash</code> 与子任务输出施加字符阈值（<code>bashOutputMaxChars</code>、<code>taskOutputMaxChars</code>），超限结果卸载为磁盘文件并在上下文中仅返回 <code>&lt;persisted-output&gt;</code> 预览与文件路径，且 <code>Read</code> 工具读取已卸载文件时具备源头限流，防止二次卸载套娃。</li>
         </ul>
+        <h3 id="opencode-tool-scheduling">5. OpenCode：插件装配工具、<code>Effect.forkScoped</code> 并发与 <code>tool-input-repair</code></h3>
+        <ul>
+          <li><strong>插件式注册表与输入修复</strong>：<a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/tool.ts#L342" target="_blank" rel="noopener noreferrer">tool.ts</a> 中的 <code>Tool.Service</code> 将内置工具作为插件统一挂载（<code>read</code>、<code>edit</code>、<code>write</code>、<code>grep</code>、<code>glob</code>、<code>webfetch</code>、<code>skill</code>、<code>question</code>、<code>todowrite</code>、<code>shell</code>、<code>patch</code>、<code>subagent</code>，并支持切换 <code>packages/codemode</code>）。一个极实用的鲁棒性细节是 <a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/plugin/tool-input-repair.ts#L25" target="_blank" rel="noopener noreferrer">tool-input-repair.ts</a>：当模型惯性输出未注册的 <code>bash</code> 或 <code>Bash</code> 时自动重映射为 <code>shell</code>，减少跨模型迁移导致的无谓调用失败。</li>
+          <li><strong>Effect Fiber 并发调度与 Schema 兼容</strong>：工具运行时支持 Effect Schema 与 Standard Schema（含 Zod v4 转 JSON Schema，见 <a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/tool/runtime.ts#L101" target="_blank" rel="noopener noreferrer">tool/runtime.ts</a>）。在同一 step 内，每个非 <code>providerExecuted</code> 的本地调用都会经 <code>Effect.forkScoped</code> 并发派生并在 step 收尾时统一等待（<a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/session/runner/step.ts#L141" target="_blank" rel="noopener noreferrer">runner/step.ts</a>）。</li>
+          <li><strong>统一 2000L / 50KiB 截断与 LSP 实况</strong>：<a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/tool-output.ts#L13" target="_blank" rel="noopener noreferrer">tool-output.ts</a> 的 <code>ToolOutput.truncate</code> 采用与 Pi 完全一致的 <strong>2,000 行 / 50 KiB</strong> 阈值，将完整结果写入 <code>global.data/tool-output</code>（保留 7 天）并返回 <code>metadata.outputPath</code>；值得注意的是，虽然 OpenCode 设计文档常强调「编辑后自动反馈 LSP 诊断」，但在当前 <code>dev</code> checkout 中，<a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/tool/plugin/edit.ts#L254" target="_blank" rel="noopener noreferrer">edit.ts</a> 与 <a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/tool/plugin/write.ts#L31" target="_blank" rel="noopener noreferrer">write.ts</a> 的运行时 LSP 通知与诊断回流仍标注为 TODO，目前只返回替换次数与文件 Diff 元数据。</li>
+        </ul>
         <hr />
-        <h2 id="tool-scheduling-code">四、四大系统工具架构核心片段对照</h2>
+        <h2 id="tool-scheduling-code">四、五大系统工具架构核心片段对照</h2>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
     <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi">Pi (<code>agent-loop.ts</code>:518 &amp; <code>truncate.ts</code>)</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (<code>parallel.rs</code>:343-358)</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (<code>tools/src/step.ts</code>:15-46)</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude (<code>ch07-concurrency.md</code>:25-41)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="opencode">OpenCode (<code>runner/step.ts</code>:141-165)</button>
   </div>
   <div class="code-tab-panel active" data-panel="pi"><pre><code class="language-ts">// packages/agent/src/agent-loop.ts:518-533 (整批判定并发或串行)
 async function executeToolCalls(
@@ -283,6 +311,32 @@ function groupBySafety(calls: ToolCall[], registry: ToolRegistry): Group[] {
     return groups;
   }, [] as Group[]);
 }</code></pre></div>
+  <div class="code-tab-panel" data-panel="opencode" hidden><pre><code class="language-ts">// packages/core/src/session/runner/step.ts:141-165 (Fiber 并发执行与输出截断)
+        Effect.gen(function* () {
+          if (publisher.record().providerFailed) return
+          // Wait here, where cancellation still works, rather than inside the uninterruptible publish.
+          if (!publisher.hasStarted()) yield* Fiber.join(pendingStartSnapshot)
+          yield* publisher.publish(event)
+          if (firstOutputAt === undefined &amp;&amp; publisher.record().outputStarted)
+            firstOutputAt = yield* Clock.currentTimeMillis
+          if (event.type !== &quot;tool-call&quot; || event.providerExecuted) return
+          const cancel = makeCancel()
+          toolRuns.push({
+            call: event,
+            cancel,
+            fiber: yield* Effect.uninterruptibleMask((restore) =&gt;
+              restore(executeTool(event, cancel)).pipe(
+                Effect.flatMap(toolOutput.truncate),
+                Effect.flatMap((outcome) =&gt; {
+                  if (input.endsTurnTool !== undefined &amp;&amp; event.name === input.endsTurnTool) endsTurn = true
+                  return publisher.toolExecution(event.id, event.name, outcome)
+                }),
+                Effect.catchTag(&quot;Tool.Error&quot;, (error) =&gt;
+                  publisher.failTool(event.id, toSessionError(error), error.metadata).pipe(Effect.asVoid),
+                ),
+              ),
+            ).pipe(Effect.forkScoped),
+          })</code></pre></div>
 </div>
         <hr />
         <h2 id="tool-tradeoffs">五、系统工程权衡与反模式警示</h2>
@@ -343,13 +397,14 @@ function groupBySafety(calls: ToolCall[], registry: ToolRegistry): Group[] {
         <ul class="toc-list" id="toc-list">
         <li class="toc-level-2"><a href="#tool-execution-pipeline">一、核心命题：工具不是函数表，而是「并发屏障 + 沙箱契约 + 上下文阀门」</a></li>
         <li class="toc-level-2"><a href="#tool-design-evolution">二、设计思想演化：4 工具极简主义 vs 40+ 专精工具 vs CodeAct</a></li>
-        <li class="toc-level-2"><a href="#per-system-tool-flowcharts">四大系统工具调度与执行流水线（Mermaid）</a></li>
-        <li class="toc-level-2"><a href="#four-tool-schedulers">三、四大系统工具调度与输出防护源码解剖</a></li>
+        <li class="toc-level-2"><a href="#per-system-tool-flowcharts">五大系统工具调度与执行流水线（Mermaid）</a></li>
+        <li class="toc-level-2"><a href="#four-tool-schedulers">三、五大系统工具调度与输出防护源码解剖</a></li>
         <li class="toc-level-3"><a href="#pi-tool-scheduling">1. Pi：整轮串行退化、文件写锁队列与 pi-codemode QuickJS 隔离</a></li>
         <li class="toc-level-3"><a href="#codex-tool-scheduling">2. OpenAI Codex：RwLock 读写锁、FuturesOrdered 与 Unified Exec</a></li>
         <li class="toc-level-3"><a href="#deepseek-tool-scheduling">3. DeepSeek Harness：ToolStep 快照防篡权与 PTC 可编程注册表</a></li>
         <li class="toc-level-3"><a href="#claude-code-tool-scheduling">4. Claude Code：邻接分批屏障（Adjacent Safe Batching）与流式执行器</a></li>
-        <li class="toc-level-2"><a href="#tool-scheduling-code">四、四大系统工具架构核心片段对照</a></li>
+        <li class="toc-level-3"><a href="#opencode-tool-scheduling">5. OpenCode：插件装配工具、Effect.forkScoped 并发与 tool-input-repair</a></li>
+        <li class="toc-level-2"><a href="#tool-scheduling-code">四、五大系统工具架构核心片段对照</a></li>
         <li class="toc-level-2"><a href="#tool-tradeoffs">五、系统工程权衡与反模式警示</a></li>
         <li class="toc-level-3"><a href="#checklist">本章要点 Checklist</a></li>
       </ul>

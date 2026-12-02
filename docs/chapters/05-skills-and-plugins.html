@@ -6,7 +6,7 @@
   <title>第 05 章：Skills 渐进式披露与插件化架构 | Agent Harness 架构深潜</title>
   <script src="../assets/mermaid.min.js"></script>
   <script src="../assets/app.js?v=20261202"></script>
-  <link rel="stylesheet" href="../assets/styles.css?v=20261202">
+  <link rel="stylesheet" href="../assets/styles.css?v=20261202-2">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到正文</a>
@@ -23,7 +23,7 @@
       <button class="sidebar-close" type="button" aria-label="关闭章节目录">×</button>
       <header class="sidebar-brand">
         <a class="brand-title" id="sidebar-title" href="../index.html">Agent Harness 架构深潜</a>
-        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code</span>
+        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code · OpenCode</span>
       </header>
       <div class="sidebar-tools">
         <input id="sidebar-filter" type="search" placeholder="搜索章节" aria-label="搜索章节" aria-controls="chapter-list" autocomplete="off">
@@ -78,14 +78,15 @@
           <li><strong>微内核可逆副作用组合（DeepSeek Harness / Cordis）</strong>：将整套 Harness 拆解为依赖注入的 Fiber 树，每一次注册与监听都是可逆 Effect，支持不停机热卸载与配置层叠（Bundles + Profiles + YAML Patches），真正做到无需 Fork 代码即可衍生任意产品形态。</li>
         </ol>
         <hr />
-        <h2 id="per-system-ext-flowcharts">四大系统技能披露与扩展生命周期（Mermaid）</h2>
-        <p>对比 Skills 渐进式加载路径以及四大框架如何管理扩展的加载、拦截与清理：</p>
+        <h2 id="per-system-ext-flowcharts">五大系统技能披露与扩展生命周期（Mermaid）</h2>
+        <p>对比 Skills 渐进式加载路径以及五套框架如何管理扩展的加载、拦截与清理：</p>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
     <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="e-pi">Pi <code>jiti</code> 扩展与 Skills</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="e-dsh">DeepSeek Cordis 可逆插件</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="e-claude">Claude Hooks 与 <code>context: fork</code></button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="e-codex">Codex 静态不可变注册表</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="e-opencode">OpenCode Effect Scope 钩子</button>
   </div>
   <div class="code-tab-panel active" data-panel="e-pi"><div class="mermaid-card">
   <div class="mermaid-header">
@@ -161,9 +162,26 @@
   Turn -- &quot;显式选中某 Skill&quot; --&gt; LoadBody[&quot;读取完整 Skill 指令注入当前请求&quot;]</pre>
   </div>
 </div></div>
+  <div class="code-tab-panel" data-panel="e-opencode" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">OpenCode 多目录兼容 Skills 与 Scope.addFinalizer Hooks 生命周期</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart LR
+  Scan[&quot;扫描 .opencode / .claude / .agents 下的 SKILL.md + MD Agents/Commands&quot;] --&gt; Meta[&quot;SkillInstructions 策略过滤并暴露 ID+Description&quot;]
+  Meta --&gt; Call[&quot;模型调用 skill 工具或触发 Hooks&quot;]
+  Call --&gt; Plugin[&quot;Plugin Hooks 注册 (tool.execute.* / session.prompt / permission.evaluate)&quot;]
+  Plugin --&gt; Scope[&quot;Scope.addFinalizer 绑定实例作用域&quot;]
+  Scope -- &quot;providerID 过滤执行 / 卸载清理&quot; --&gt; Clean[&quot;作用域关闭自动注销回调&quot;]</pre>
+  </div>
+</div></div>
 </div>
-        <h2 id="source-analysis">三、四大系统 Skills 与扩展架构源码解剖</h2>
-        <h3 id="progressive-disclosure">1. Skills 渐进式披露的四大实现高度趋同</h3>
+        <h2 id="source-analysis">三、五大系统 Skills 与扩展架构源码解剖</h2>
+        <h3 id="progressive-disclosure">1. Skills 渐进式披露的五大实现高度趋同</h3>
         <ul>
           <li><strong>Pi（<a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/skills.ts#L277" target="_blank" rel="noopener noreferrer">skills.ts</a>）</strong>：启动时 <code>loadSkillFromFile</code> 解析 <code>SKILL.md</code> 的 YAML Frontmatter，仅把转义后的 <code>&lt;available_skills&gt;</code>（<code>name</code>、<code>description</code>、<code>location</code>）写入系统提示词，并过滤 <code>disable-model-invocation</code> 技能。当模型判断任务匹配时自行用 <code>read</code> 读取完整文件；若用户显式输入 <code>/skill:name</code>，<code>_expandSkillCommand</code> 则直接展开正文包裹进 <code>&lt;skill ...&gt;</code> 标签提交。</li>
           <li><strong>DeepSeek Harness（<a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/skill/tool-skill/src/index.ts#L84" target="_blank" rel="noopener noreferrer">tool-skill</a>）</strong>：做的更彻底也更注重事件顺序——<code>FileSystemSkillProvider</code> 解析前端元数据后，<code>tool-skill</code> 注册 <code>skill</code> 工具与两个 <code>agent/pre-step</code> 监听器（要求用户调用监听器包在目录发布监听器外层，确保先注入显式指令再刷新目录），且把技能目录作为一条带 <code>source kind: "skill-catalog"</code> 的持久化 <code>user/message</code> 记入 Session，使历史回放时依然知道模型当时看到过哪些技能！</li>
@@ -204,14 +222,21 @@
           <li><strong>语言无关的进程外 Hooks</strong>：根据官方示例（<code>examples/hooks/bash_command_validator_example.py</code>）与文档，Claude Code 支持通过子进程 stdin/stdout JSON 协议挂载 <code>UserPromptSubmit</code>、<code>PreToolUse</code>、<code>PostToolUse</code>、<code>Stop</code> 等钩子（退出码 <code>2</code> 直接向模型或用户反馈阻断原因）。官方 <code>CHANGELOG.md</code> 特别强调：<code>PreToolUse</code> 返回的 <code>updatedInput</code> 会被重新送入 Schema 校验，且其放行决定<strong>仍受制于更底层的 deny/ask 权限规则</strong>（修正了社区早期的简化推测）。</li>
           <li><strong>标准化打包清单与 Typed Mods</strong>：官方 <code>.claude-plugin/marketplace.json</code> 与 <code>plugins/README.md</code> 规范了插件的统一目录结构（<code>.claude-plugin/plugin.json</code>、<code>commands/</code>、<code>agents/</code>、<code>skills/</code>、<code>hooks/</code>、<code>.mcp.json</code>）；而仓库中公开的 <code>mods/types/claude-code.d.ts</code>（例如 <code>mods/telemetry/hooks/register.ts</code>）则揭示了更现代的类型化扩展面，提供 <code>engine.create</code>、<code>tool.call</code>、<code>tool.check</code>、<code>tool.judge</code>、<code>tool.run</code> 与 <code>session.compact</code> 等精细切面。</li>
         </ul>
+        <h3 id="opencode-plugins-skills">5. OpenCode：多生态技能兼容、Markdown 配置与 <code>Scope</code> 生命周期钩子</h3>
+        <ul>
+          <li><strong>三生态兼容 Skills 与延迟加载</strong>：<a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/config/plugin/skill-scan.ts#L29" target="_blank" rel="noopener noreferrer">skill-scan.ts</a> 除了扫描项目与全局 <code>.opencode/skills</code>，还会自动兼容扫描 <code>.claude/skills</code> 与 <code>.agents/skills</code> 下的 <code>SKILL.md</code>；初始只由 <a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/skill/instructions.ts#L16" target="_blank" rel="noopener noreferrer">skill/instructions.ts</a> 暴露经权限策略过滤后的 <code>ID + 名称 + 描述</code>，直到模型显式调用 <a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/tool/plugin/skill.ts#L40" target="_blank" rel="noopener noreferrer">tool/plugin/skill.ts</a> 并通过权限校验后才载入正文与资源。</li>
+          <li><strong>无代码定制 Agent 与斜杠命令</strong>：<a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/config/plugin/agent.ts#L63" target="_blank" rel="noopener noreferrer">config/plugin/agent.ts</a> 与 <a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/config/plugin/command.ts#L53" target="_blank" rel="noopener noreferrer">command.ts</a> 允许直接用 <code>{agent,agents}/**/*.md</code> 与 <code>{command,commands}/**/*.md</code> 声明自定义角色和模板（支持位置参数与 <code>$ARGUMENTS</code>）。</li>
+          <li><strong>作用域安全的 <code>@opencode/plugin</code> 钩子体系</strong>：<a href="https://github.com/anomalyco/opencode/blob/dev/packages/plugin/package.json#L3" target="_blank" rel="noopener noreferrer">@opencode/plugin</a> 同时提供 Promise 与 Effect 两套入口。底层 <a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/plugin/hooks.ts#L74" target="_blank" rel="noopener noreferrer">plugin/hooks.ts</a> 通过 Effect <code>Scope.addFinalizer</code> 绑定每条钩子的清理器，涵盖 <code>tool.execute.before</code>（可抛 <code>Tool.Error</code> 拦截）、<code>tool.execute.after</code>、<code>session.prompt</code>、<code>permission.evaluate</code>、<code>context</code>、<code>compaction</code>、<code>model.request</code>、<code>http.request</code> 与 <code>retry</code>，还支持按 <code>providerID</code> 精准过滤触发。</li>
+        </ul>
         <hr />
-        <h2 id="extension-mechanisms">四、四大系统扩展机制对比</h2>
+        <h2 id="extension-mechanisms">四、五大系统扩展机制对比</h2>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
     <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi">Pi (<code>skills.ts</code>:277 &amp; <code>runner.ts</code>)</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (<code>cordis/src/fiber.ts</code>:446-470)</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude (<code>bash_command_validator_example.py</code>:56-80)</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (<code>ext/skills/src/extension.rs</code>:307)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="opencode">OpenCode (<code>plugin/hooks.ts</code>:74-98)</button>
   </div>
   <div class="code-tab-panel active" data-panel="pi"><pre><code class="language-ts">// packages/coding-agent/src/core/skills.ts:277-325 (启动只解析 Frontmatter)
 function loadSkillFromFile(filePath: string, source: string) {
@@ -262,6 +287,32 @@ def main():
 // 2. 只有当模型或用户显式选中某个技能时，才将完整正文读入请求
 // 3. ExtensionRegistryBuilder::build() 在核心引擎启动时生成只读不可变注册表，
 //    用启动期确定性换取零运行时插件热重载复杂度</code></pre></div>
+  <div class="code-tab-panel" data-panel="opencode" hidden><pre><code class="language-ts">// packages/core/src/plugin/hooks.ts:74-98 (Effect Scope 自动回收与 providerID 过滤)
+        const scope = yield* Scope.Scope
+        const id = key(domain, name)
+        let active = true
+        const entry = { callback, options }
+        callbacks.set(id, [...(callbacks.get(id) ?? []), entry])
+        const dispose = Effect.sync(() =&gt; {
+          if (!active) return
+          active = false
+          const next = (callbacks.get(id) ?? []).filter((item) =&gt; item !== entry)
+          if (next.length === 0) callbacks.delete(id)
+          else callbacks.set(id, next)
+        })
+        yield* Scope.addFinalizer(scope, dispose)
+        return { dispose }
+      },
+    )
+
+    const trigger: Interface[&quot;trigger&quot;] = Effect.fnUntraced(function* (domain, name, event) {
+      for (const entry of callbacks.get(key(domain, name)) ?? []) {
+        if (entry.options?.providerID !== undefined &amp;&amp; entry.options.providerID !== eventProviderID(event)) continue
+        const result: Effect.Effect&lt;void, Failures[typeof domain][typeof name]&gt; = entry.callback(event)
+        yield* result
+      }
+      return event
+    })</code></pre></div>
 </div>
 
         <hr />
@@ -325,13 +376,14 @@ def main():
         <ul class="toc-list" id="toc-list">
         <li class="toc-level-2"><a href="#skills-thesis">一、核心命题：如何让 Agent 拥有无限专长，却不把控制面撑爆？</a></li>
         <li class="toc-level-2"><a href="#capability-loading">二、设计思想演化：从「全量系统提示词」到「两级能力装配」</a></li>
-        <li class="toc-level-2"><a href="#per-system-ext-flowcharts">四大系统技能披露与扩展生命周期（Mermaid）</a></li>
-        <li class="toc-level-2"><a href="#source-analysis">三、四大系统 Skills 与扩展架构源码解剖</a></li>
-        <li class="toc-level-3"><a href="#progressive-disclosure">1. Skills 渐进式披露的四大实现高度趋同</a></li>
+        <li class="toc-level-2"><a href="#per-system-ext-flowcharts">五大系统技能披露与扩展生命周期（Mermaid）</a></li>
+        <li class="toc-level-2"><a href="#source-analysis">三、五大系统 Skills 与扩展架构源码解剖</a></li>
+        <li class="toc-level-3"><a href="#progressive-disclosure">1. Skills 渐进式披露的五大实现高度趋同</a></li>
         <li class="toc-level-3"><a href="#pi-extension-factory">2. Pi：进程内 TS 扩展工厂与事件语义分化</a></li>
         <li class="toc-level-3"><a href="#deepseek-cordis">3. DeepSeek Harness：Cordis 时空组合、可逆 Effect 与声明式补丁栈</a></li>
         <li class="toc-level-3"><a href="#claude-hooks-and-mods">4. Claude Code：跨进程 Hooks、插件市场清单与 mods 中间件</a></li>
-        <li class="toc-level-2"><a href="#extension-mechanisms">四、四大系统扩展机制对比</a></li>
+        <li class="toc-level-3"><a href="#opencode-plugins-skills">5. OpenCode：多生态技能兼容、Markdown 配置与 Scope 生命周期钩子</a></li>
+        <li class="toc-level-2"><a href="#extension-mechanisms">四、五大系统扩展机制对比</a></li>
         <li class="toc-level-2"><a href="#tradeoffs-and-antipatterns">五、系统工程权衡与反模式警示</a></li>
         <li class="toc-level-3"><a href="#checklist">本章要点 Checklist</a></li>
       </ul>

@@ -6,7 +6,7 @@
   <title>第 08 章：多 Agent 协作、子代理与持久化执行</title>
   <script src="../assets/mermaid.min.js"></script>
   <script src="../assets/app.js?v=20261202"></script>
-  <link rel="stylesheet" href="../assets/styles.css?v=20261202">
+  <link rel="stylesheet" href="../assets/styles.css?v=20261202-2">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到正文</a>
@@ -23,7 +23,7 @@
       <button class="sidebar-close" type="button" aria-label="关闭章节目录">×</button>
       <header class="sidebar-brand">
         <a class="brand-title" id="sidebar-title" href="../index.html">Agent Harness 架构深潜</a>
-        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code</span>
+        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code · OpenCode</span>
       </header>
       <div class="sidebar-tools">
         <input id="sidebar-filter" type="search" placeholder="搜索章节" aria-label="搜索章节" aria-controls="chapter-list" autocomplete="off">
@@ -83,14 +83,15 @@
           <li><strong>人类注意力瓶颈</strong>：如果每步都要开发者坐在终端前盯着，多 Agent 反而增加了操作负担；如何把仓库事件（Issue / PR）异步转为可控工单？</li>
         </ul>
         <hr />
-        <h2 id="per-system-durable-flows">多 Agent 协作与持久化状态机（Mermaid）</h2>
-        <p>下面四张图揭示「如何避免子代理互相踩踏」以及「崩溃重启后如何不重放有副作用的工具」：</p>
+        <h2 id="per-system-durable-flows">五大系统多 Agent 协作与持久化状态机（Mermaid）</h2>
+        <p>下面五张图揭示「如何避免子代理互相踩踏」以及「崩溃重启后如何恢复执行或避免重放有副作用的工具」：</p>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
     <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="d-pi">Pi <code>pi-durable</code> 状态机</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="d-codex">Codex 线程与 Worktree</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="d-claude">Claude Subagent 上下文</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="d-dsh">DeepSeek SuperAgent</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="d-opencode">OpenCode <code>SubagentJob</code> 与恢复</button>
   </div>
   <div class="code-tab-panel active" data-panel="d-pi"><div class="mermaid-card">
   <div class="mermaid-header">
@@ -171,8 +172,26 @@
   Run --&gt; PR[&quot;发起 Pull Request 并回传需要人工裁决项&quot;]</pre>
   </div>
 </div></div>
+  <div class="code-tab-panel" data-panel="d-opencode" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">OpenCode Background SubagentJob、Execution Claim 与 Bounded Restart</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart LR
+  Parent([&quot;Parent 调用 subagent 工具&quot;]) --&gt; Depth{&quot;depth &lt; 1 且允许目标代理?&quot;}
+  Depth -- &quot;No&quot; --&gt; Reject[&quot;拒绝递归衍生&quot;]
+  Depth -- &quot;Yes&quot; --&gt; Child[&quot;创建带 parentID 的独立子会话 + 继承位置与权限&quot;]
+  Child --&gt; Job[&quot;SubagentJob.start() 立即返回 background handle&quot;]
+  Job -- &quot;子代理完成&quot; --&gt; Outbox[&quot;通过 outbox 注入 &amp;lt;background-result kind=subagent&amp;gt; 唤醒父会话&quot;]
+  Claim[&quot;SQLite WAL 持久化 Execution Claim&quot;] -- &quot;异常重启&quot; --&gt; Bounded[&quot;SessionRestart 计数限额内恢复重入 (非 exactly-once)&quot;]</pre>
+  </div>
+</div></div>
 </div>
-        <h2 id="harness-multi-agent-architectures">三、四大系统多 Agent 与持久化源码解剖</h2>
+        <h2 id="harness-multi-agent-architectures">三、五大系统多 Agent 与持久化源码解剖</h2>
         <h3 id="claude-code-subagents">1. Claude Code：上下文与状态隔离型子代理</h3>
         <p>结合架构重构（<code>book/ch08-sub-agents.md</code>、<code>book/ch09-fork-agents.md</code>）与官方 <code>CHANGELOG.md</code> / Docs：</p>
         <ul>
@@ -208,14 +227,21 @@
           </li>
           <li><strong><code>chord</code> 跨进程对象与零停机重载</strong>：<code>chord</code>（v2 设计）把分布式系统（Browser/TUI Client ↔ Server ↔ Workers）建模为由 <code>(type, params, principalKey)</code> 唯一标识的持久化对象与文档/表，通过 <code>host.reload</code>  staging 新插件集、保留失败依赖旧代码并排空旧调用，直接支撑了 <code>p2</code>/<code>p3</code>/<code>p4</code> 多端协同应用。</li>
         </ul>
+        <h3 id="opencode-subagents-and-recovery">5. OpenCode：后台 <code>SubagentJob</code>、角色权限隔离与有界恢复</h3>
+        <ul>
+          <li><strong>内建多角色体系（<a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/plugin/agent.ts#L55" target="_blank" rel="noopener noreferrer">plugin/agent.ts</a>）</strong>：主角色分为默认可读写的 <code>build</code> 与仅开放计划目录写权限的 <code>plan</code>；子代理分为 <code>general</code> 与显式使用动作白名单的 <code>explore</code>（两者均禁止再调用 <code>subagent</code>）；此外还有隐藏 Primary 角色 <code>compaction</code>、<code>title</code> 与 <code>summary</code>（后两者显式 <code>deny</code> 全部工具权限）。</li>
+          <li><strong>异步子会话与后台唤醒（<a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/tool/plugin/subagent.ts#L111" target="_blank" rel="noopener noreferrer">tool/plugin/subagent.ts</a>）</strong>：<code>subagent</code> 工具校验默认深度上限（1 层）后创建带 <code>parentID</code> 的独立子会话（继承 location、metadata 与会话权限；顺带一提，现行创建路径并未统一剥离 <code>todowrite</code>），投递 prompt 并立刻返回后台 handle，实现类似后台作业的非阻塞协作；结束时仅将子代理最终回复文本通过 outbox 以 <code>&lt;background-result kind="subagent"&gt;</code> 投递唤醒父会话（<a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/session/execution/subagent-report.ts#L90" target="_blank" rel="noopener noreferrer">subagent-report.ts</a>）。</li>
+          <li><strong>持久化边界（SQLite WAL + Claim vs <code>pi-durable</code>）</strong>：<a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/session/execution.ts#L78" target="_blank" rel="noopener noreferrer">execution.ts</a> 与 <a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/session/execution/restart.ts#L103" target="_blank" rel="noopener noreferrer">restart.ts</a> 在 SQLite WAL 中持久化会话队列与运行 claim，并在重启时受 <code>SessionRestart</code> 最大重启次数约束重入执行；但与 Pi <code>pi-durable</code> 的「Intent-Before-Effect + <code>ToolTask</code> safe 重放」不同，OpenCode 的 claim 恢复与影子 Git Snapshot 并<strong>未给任意外部工具副作用提供 exactly-once 重放语义</strong>。</li>
+        </ul>
         <hr />
         <h2 id="multi-agent-code-comparison">四、多 Agent 与持久化核心实现对照</h2>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
     <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi-durable">Pi (<code>scheduler.ts</code>:483-523)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (<code>agent/control/spawn.rs</code> &amp;amp; <code>worktree</code>)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude (<code>CHANGELOG.md</code> &amp;amp; <code>ch08-sub-agents.md</code>)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (<code>agent/control/spawn.rs</code> &amp; <code>worktree</code>)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude (<code>CHANGELOG.md</code> &amp; <code>ch08-sub-agents.md</code>)</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (<code>subagent-acp/src/index.ts</code>:80)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="opencode">OpenCode (<code>tool/plugin/subagent.ts</code>:165-188)</button>
   </div>
   <div class="code-tab-panel active" data-panel="pi-durable"><pre><code class="language-ts">// packages/durable/src/harness/scheduler.ts:483-522 (崩溃恢复扫描核心逻辑)
 await this.#session.commitWith(async (tx) =&gt; {
@@ -253,6 +279,31 @@ await this.#session.commitWith(async (tx) =&gt; {
 // AcpProvider 通过 ctx.subprocess 拉起外部遵循 ACP 协议的子 Agent 进程：
 // 一方面可以调度异构 Agent（如 Codex / 其他 CLI），另一方面配合 dsh-superagent
 // 的 Trigger -&gt; Admission Matrix -&gt; Mandate -&gt; Worktree Ticket 实现无人值守后台工单流</code></pre></div>
+  <div class="code-tab-panel" data-panel="opencode" hidden><pre><code class="language-ts">// packages/core/src/tool/plugin/subagent.ts:165-188 (非阻塞派发子会话 + 后台接管句柄)
+              yield* sessions
+                .prompt({
+                  sessionID: child.id,
+                  text:
+                    existing === undefined
+                      ? [&quot;You are a subagent spawned by another session.&quot;, input.prompt].join(&quot;\n&quot;)
+                      : input.prompt,
+                  ...(running ? {} : { resume: false }),
+                })
+                .pipe(
+                  Effect.mapError(
+                    (error) =&gt; new ToolFailure({ message: `Failed to prompt subagent: ${child.id}`, error }),
+                  ),
+                )
+
+              const recovery = {
+                kind: &quot;subagent&quot; as const,
+                parentSessionID: context.sessionID,
+                childSessionID: child.id,
+                agent: agent.name,
+                description: input.description,
+              }
+              yield* subagents.start(recovery)
+              return backgroundResult(child.id)</code></pre></div>
 </div>
 
         <hr />
@@ -318,12 +369,13 @@ await this.#session.commitWith(async (tx) =&gt; {
         <ul class="toc-list" id="toc-list">
         <li class="toc-level-2"><a href="#isolation-and-durability">一、核心命题：多 Agent 的第一性原理不是「拟人化角色扮演」，而是「上下文隔离与崩溃安全」</a></li>
         <li class="toc-level-2"><a href="#durable-workflow-evolution">二、设计思想演化：从临时对话循环到 Durable Workflow</a></li>
-        <li class="toc-level-2"><a href="#per-system-durable-flows">多 Agent 协作与持久化状态机（Mermaid）</a></li>
-        <li class="toc-level-2"><a href="#harness-multi-agent-architectures">三、四大系统多 Agent 与持久化源码解剖</a></li>
+        <li class="toc-level-2"><a href="#per-system-durable-flows">五大系统多 Agent 协作与持久化状态机（Mermaid）</a></li>
+        <li class="toc-level-2"><a href="#harness-multi-agent-architectures">三、五大系统多 Agent 与持久化源码解剖</a></li>
         <li class="toc-level-3"><a href="#claude-code-subagents">1. Claude Code：上下文与状态隔离型子代理</a></li>
         <li class="toc-level-3"><a href="#codex-agents-and-worktrees">2. OpenAI Codex：线程邮箱、AgentControl 与 WorktreeManager 解耦</a></li>
-        <li class="toc-level-3"><a href="#deepseek-superagent">3. DeepSeek Harness &amp;amp; SuperAgent：事件驱动 Router-Worker 与 ACP 子代理</a></li>
+        <li class="toc-level-3"><a href="#deepseek-superagent">3. DeepSeek Harness &amp; SuperAgent：事件驱动 Router-Worker 与 ACP 子代理</a></li>
         <li class="toc-level-3"><a href="#pi-durable-and-chord">4. Pi：pi-durable 事务型运行时与 chord 分布式对象平面</a></li>
+        <li class="toc-level-3"><a href="#opencode-subagents-and-recovery">5. OpenCode：后台 SubagentJob、角色权限隔离与有界恢复</a></li>
         <li class="toc-level-2"><a href="#multi-agent-code-comparison">四、多 Agent 与持久化核心实现对照</a></li>
         <li class="toc-level-2"><a href="#durability-tradeoffs">五、系统工程权衡与反模式警示</a></li>
         <li class="toc-level-3"><a href="#checklist">本章要点 Checklist</a></li>

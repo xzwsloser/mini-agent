@@ -6,7 +6,7 @@
   <title>第 02 章：Agent Loop 与控制流状态机</title>
   <script src="../assets/mermaid.min.js"></script>
   <script src="../assets/app.js?v=20261202"></script>
-  <link rel="stylesheet" href="../assets/styles.css?v=20261202">
+  <link rel="stylesheet" href="../assets/styles.css?v=20261202-2">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到正文</a>
@@ -23,7 +23,7 @@
       <button class="sidebar-close" type="button" aria-label="关闭章节目录">×</button>
       <header class="sidebar-brand">
         <a class="brand-title" id="sidebar-title" href="../index.html">Agent Harness 架构深潜</a>
-        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code</span>
+        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code · OpenCode</span>
       </header>
       <div class="sidebar-tools">
         <input id="sidebar-filter" type="search" placeholder="搜索章节" aria-label="搜索章节" aria-controls="chapter-list" autocomplete="off">
@@ -84,14 +84,15 @@
           <li><strong>明确「打断（Steer）」与「排队（Follow-up）」的调度点（Scheduling Points）</strong>：两者都不能在工具写盘的半途粗暴强杀状态，而是分别挂在「每轮工具批结算之后」与「循环即将自然终止之前」。</li>
         </ol>
         <hr />
-        <h2 id="per-system-loop-flowcharts">四大系统控制流逐一对比（Mermaid 流程图）</h2>
-        <p>尽管宏观上都是「采样 → 调度工具 → 回填继续」，四套系统在<strong>队列调度点、流式抢跑时机与中断修复路径</strong>上各有精巧设计。点击下方标签切换查看各系统的精确控制流：</p>
+        <h2 id="per-system-loop-flowcharts">五大系统控制流逐一对比（Mermaid 流程图）</h2>
+        <p>尽管宏观上都是「采样 → 调度工具 → 回填继续」，五套系统在<strong>队列调度点、流式抢跑时机与中断修复路径</strong>上各有精巧设计。点击下方标签切换查看各系统的精确控制流：</p>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
     <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="m-pi">Pi <code>runLoop</code> 流程</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="m-codex">Codex <code>RegularTask</code> 流程</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="m-dsh">DeepSeek <code>ReactLoopAgent</code></button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="m-claude">Claude Code <code>query()</code></button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="m-opencode">OpenCode <code>SessionRunnerLLM</code></button>
   </div>
   <div class="code-tab-panel active" data-panel="m-pi"><div class="mermaid-card">
   <div class="mermaid-header">
@@ -193,8 +194,35 @@
   STE --&gt; Entry</pre>
   </div>
 </div></div>
+  <div class="code-tab-panel" data-panel="m-opencode" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">OpenCode SessionInbox 边界提升与 SessionStep 状态机</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart TD
+  Admit([&quot;Session.prompt() -&gt; SessionInbox.admit()&quot;]) --&gt; Drain[&quot;SessionRunnerLLM.drain()&quot;]
+  Drain --&gt; Promote[&quot;inbox.promote(steer / BetweenTurns)&quot;]
+  Promote -- &quot;promoted &gt; 0&quot; --&gt; ResetStep[&quot;step = 1 + Context Load&quot;]
+  Promote -- &quot;promoted === 0&quot; --&gt; CapCheck{&quot;step &gt;= agent.info.steps?&quot;}
+  ResetStep --&gt; CapCheck
+  CapCheck -- &quot;Yes&quot; --&gt; FinalText[&quot;追加 MAX_STEPS_PROMPT + toolChoice=none&quot;]
+  CapCheck -- &quot;No&quot; --&gt; PreComp{&quot;估算超出上下文?&quot;}
+  PreComp -- &quot;Yes&quot; --&gt; Compact[&quot;SessionCompaction.compact(auto)&quot;]
+  PreComp -- &quot;No&quot; --&gt; Step[&quot;runStep(): @opencode/ai llm.stream&quot;]
+  Compact --&gt; Step
+  Step -- &quot;tool-call&quot; --&gt; Fork[&quot;Effect.forkScoped 并发工具 -&gt; Continue&quot;]
+  Fork --&gt; Drain
+  Step -- &quot;Provider Retry / Overflow&quot; --&gt; Retry[&quot;SessionRunnerRetry 退避 / overflow 压缩&quot;]
+  Retry --&gt; Drain
+  Step -- &quot;仅文本完成&quot; --&gt; Between[&quot;at = BetweenTurns -&gt; Check Inbox / Idle&quot;]</pre>
+  </div>
+</div></div>
 </div>
-        <h2 id="four-agent-loops">三、四大系统 Agent Loop 源码解剖</h2>
+        <h2 id="four-agent-loops">三、五大系统 Agent Loop 源码解剖</h2>
         <h3 id="pi-agent-loop">1. Pi：<code>AgentMessage</code> 边界、<code>declareToolChanges</code> 与双队列调度</h3>
         <p>Pi 的核心循环位于 <a href="https://github.com/earendil-works/pi/blob/main/packages/agent/src/agent-loop.ts#L111" target="_blank" rel="noopener noreferrer">agent-loop.ts</a> 与有状态封装 <a href="https://github.com/earendil-works/pi/blob/main/packages/agent/src/agent.ts#L446" target="_blank" rel="noopener noreferrer">agent.ts</a>。它的每一步都围绕透明与可重放设计：</p>
         <ul>
@@ -235,14 +263,22 @@
           <li><strong>流式生成器驱动</strong>：内部以异步生成器 <code>query()</code> 为中心迭代产出流式增量与工具状态；每一轮若无工具调用，并非立即退出，而是先经过 <code>Stop</code> Hook 检查——官方明确定义了 <code>stop_hook_active</code> 字段告知 Hook 当前正处于延续迭代中，避免 Hook 无限触发死循环。</li>
           <li><strong>错配修复与三重熔断自愈</strong>：重构分析指出其在中止或错误路径下通过 <code>yieldMissingToolResultBlocks()</code> 补全配对的 <code>tool_result</code>；针对上下文溢出与输出长度截断，结合官方 <code>CHANGELOG.md</code> 印证的 <strong>3 次自动压缩熔断器（circuit breaker）</strong>、<strong>重复立即重试守卫（refill guard）</strong> 与 <strong>Reactive Compaction（响应式压缩）</strong>，在向用户报错前先尝试静默自愈（降级模型、收拢上下文或提高输出上限续写）。</li>
         </ul>
+        <h3 id="opencode-agent-loop">5. OpenCode：<code>SessionInbox</code> 边界提升、<code>SessionStep</code> 与步数硬封顶</h3>
+        <p>OpenCode v2 用 Effect Fiber 模型彻底重写了早期的 <code>SessionPrompt</code>/<code>SessionProcessor</code> 主循环，将其拆分为 <a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/session/inbox.ts#L193" target="_blank" rel="noopener noreferrer">inbox.ts</a>、<a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/session/runner/llm.ts#L199" target="_blank" rel="noopener noreferrer">runner/llm.ts</a> 与 <a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/session/runner/step.ts#L138" target="_blank" rel="noopener noreferrer">runner/step.ts</a>：</p>
+        <ul>
+          <li><strong>收件箱提升与边界仲裁</strong>：所有外部用户输入、后台子代理汇报与手动压缩指令都先经 <code>SessionInbox.admit</code> 持久化为 <code>InboxEnqueued</code> 再唤醒 runner。<code>advanceToStep()</code> 在每次迭代前按当前所处状态（<code>Continue</code> 期间仅允许 <code>"steer"</code> 提升，<code>BetweenTurns</code> 才允许完整交付）拉取收件箱；只要有新输入被提升为可见消息，就把当前 <code>step</code> 计数器重置为 <code>1</code>。</li>
+          <li><strong>显式事件流与异常重试/中止</strong>：<code>SessionStep.make</code> 消费 <code>llm.stream</code>，由 <code>createLLMEventPublisher</code>（<a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/session/runner/publish-llm-event.ts#L437" target="_blank" rel="noopener noreferrer">publish-llm-event.ts</a>）将增量文本、reasoning 与本地工具生命周期（<code>Tool.Called</code> → <code>Tool.Success</code> / <code>Tool.Failed</code>）实时映射为 <code>SessionEvent</code> 并经 SSE 推送。重试由 <a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/session/runner/retry.ts#L32" target="_blank" rel="noopener noreferrer">retry.ts</a> 结合 <code>session.retry</code> hook 调度；用户打断则通过 Coordinator 先触发工具协作取消再强行中断超时 Fiber。</li>
+          <li><strong>步数收口与 <code>doom_loop</code> 实况核查</strong>：当步数触及 <code>agent.info.steps</code> 上限，Loop 不会粗暴抛错退出，而是注入 <code>MAX_STEPS_PROMPT</code> 并把 <code>toolChoice</code> 设为 <code>"none"</code> 强制模型做最后一次文本总结。此外源码实查显示：v1 配置里仍保留了 <code>doom_loop</code> 字段解析（<a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/v1/config/permission.ts#L27" target="_blank" rel="noopener noreferrer">v1/config/permission.ts</a>），但在当前 v2 runner 中暂未见到基于「重复工具+相同参数」触发的独立 Doom-Loop 检测器，<code>publish-llm-event.ts</code> 目前仅校验同 <code>call ID</code> 的重复发布与工具名篡改。</li>
+        </ul>
         <hr />
-        <h2 id="state-transition-code">四、四大系统 Agent Loop 状态转移源码对比</h2>
+        <h2 id="state-transition-code">四、五大系统 Agent Loop 状态转移源码对比</h2>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
     <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi">Pi (<code>agent-loop.ts</code>:184-260)</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (<code>turn.rs</code>:229-299)</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (<code>agent.ts</code>:285-352)</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude Code (Official <code>CHANGELOG</code> + Reconstructed <code>query</code>)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="opencode">OpenCode (<code>runner/llm.ts</code>:199-226)</button>
   </div>
   <div class="code-tab-panel active" data-panel="pi"><pre><code class="language-ts">// packages/agent/src/agent-loop.ts:184-236 (双循环 + Steering/FollowUp + prepareNextTurn)
 let pendingMessages: AgentMessage[] = (await config.getSteeringMessages?.()) || [];
@@ -341,6 +377,35 @@ async function* query(messages: Message[], ctx: ToolUseContext) {
     }
   }
 }</code></pre></div>
+  <div class="code-tab-panel" data-panel="opencode" hidden><pre><code class="language-ts">// packages/core/src/session/runner/llm.ts:199-226 (Inbox 提升与 Continue/BetweenTurns 转移)
+                  const promoted = yield* inbox.promote(
+                    sessionID,
+                    entering &amp;&amp; at._tag !== &quot;Continue&quot; ? promotable : &quot;steer&quot;,
+                  )
+                  // A control admitted during context preparation owns this boundary.
+                  if (promoted === undefined) return undefined
+                  if (promoted &gt; 0 &amp;&amp; !selected.session.parentID &amp;&amp; SessionTitle.isUntitled(selected.session))
+                    yield* FiberMap.run(titles, sessionID, title.generate(sessionID), {
+                      onlyIfMissing: true,
+                    })
+                  if (promoted &gt; 0) step = 1
+                  return { _tag: &quot;Ready&quot; as const, context: yield* context.load(selected) }
+                }),
+              )
+              if (ready) return ready
+            }
+          }),
+        ),
+      )
+
+      while (true) {
+        const next = yield* advanceToStep()
+        if (next._tag !== &quot;Ready&quot;) return next
+        const continuing = yield* runStep(next.context, step, input.interruption)
+        step++
+        at = continuing ? { _tag: &quot;Continue&quot;, step } : { _tag: &quot;BetweenTurns&quot; }
+        entering = false
+      }</code></pre></div>
 </div>
         <hr />
         <h2 id="loop-tradeoffs">五、系统工程权衡与反模式警示</h2>
@@ -402,13 +467,14 @@ async function* query(messages: Message[], ctx: ToolUseContext) {
         <ul class="toc-list" id="toc-list">
         <li class="toc-level-2"><a href="#agent-loop-state-machine">一、核心命题：Agent Loop 不是 while 循环，而是并发调度与异常恢复状态机</a></li>
         <li class="toc-level-2"><a href="#async-streaming-queues">二、设计思想演化：从同步轮询到异步流式队列模型</a></li>
-        <li class="toc-level-2"><a href="#per-system-loop-flowcharts">四大系统控制流逐一对比（Mermaid 流程图）</a></li>
-        <li class="toc-level-2"><a href="#four-agent-loops">三、四大系统 Agent Loop 源码解剖</a></li>
+        <li class="toc-level-2"><a href="#per-system-loop-flowcharts">五大系统控制流逐一对比（Mermaid 流程图）</a></li>
+        <li class="toc-level-2"><a href="#four-agent-loops">三、五大系统 Agent Loop 源码解剖</a></li>
         <li class="toc-level-3"><a href="#pi-agent-loop">1. Pi：AgentMessage 边界、declareToolChanges 与双队列调度</a></li>
         <li class="toc-level-3"><a href="#codex-agent-loop">2. OpenAI Codex：有界 Submission + 无界 Event 的异步通道架构</a></li>
         <li class="toc-level-3"><a href="#deepseek-agent-loop">3. DeepSeek Harness：作为可逆插件的 ReactLoopAgent 与双态提交</a></li>
         <li class="toc-level-3"><a href="#claude-code-agent-loop">4. Claude Code：异步生成器 query() 与多级故障熔断</a></li>
-        <li class="toc-level-2"><a href="#state-transition-code">四、四大系统 Agent Loop 状态转移源码对比</a></li>
+        <li class="toc-level-3"><a href="#opencode-agent-loop">5. OpenCode：SessionInbox 边界提升、SessionStep 与步数硬封顶</a></li>
+        <li class="toc-level-2"><a href="#state-transition-code">四、五大系统 Agent Loop 状态转移源码对比</a></li>
         <li class="toc-level-2"><a href="#loop-tradeoffs">五、系统工程权衡与反模式警示</a></li>
         <li class="toc-level-3"><a href="#checklist">本章要点 Checklist</a></li>
       </ul>

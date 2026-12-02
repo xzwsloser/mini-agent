@@ -7,7 +7,7 @@
 
 ## 为什么构建 `mini-agent`
 
-`Agent = Model + Harness`。大语言模型本身是无状态的条件概率预测器，真正决定 Coding Agent 稳定性、成本与安全边界的是外层的 Harness 运行时底座。本项目综合了 **Pi**、**OpenAI Codex**、**DeepSeek Harness** 与 **Claude Code** 的核心工程不变量，用零第三方依赖的可运行 TypeScript（Node >= 22.19 原生 strip-only 模式）呈现完整的最小闭环：
+`Agent = Model + Harness`。大语言模型本身是无状态的条件概率预测器，真正决定 Coding Agent 稳定性、成本与安全边界的是外层的 Harness 运行时底座。本项目综合了 **Pi**、**OpenAI Codex**、**DeepSeek Harness**、**Claude Code** 与 **OpenCode** 五大系统的核心工程不变量，用零第三方依赖的可运行 TypeScript（Node >= 22.19 原生 strip-only 模式）呈现完整的最小闭环：
 
 | 模块 | 文件 | 核心架构不变量 |
 | --- | --- | --- |
@@ -56,7 +56,7 @@ node src/cli.ts --json "列出当前目录结构"
 
 ## 文档站点与 CI/CD
 
-- `./docs/` 包含静态 HTML 手册、14 张架构图、40 幅 Mermaid 流程图及 `.nojekyll`（不依赖 Jekyll 或前端打包器）。
+- `./docs/` 包含静态 HTML 手册、15 张架构图（含五大系统单体 SVG 架构图）、49 幅 Mermaid 流程图及 `.nojekyll`（不依赖 Jekyll 或前端打包器）。
 - `.github/workflows/ci.yml`：在每次 `push` / `pull_request` 时运行 `node --test test/mini-agent.test.ts`、语法检查以及 `node scripts/verify-docs.mjs`。
 - `.github/workflows/pages.yml`：校验文档并通过 `actions/deploy-pages@v4` 自动将 `./docs` 发布到 GitHub Pages。
 

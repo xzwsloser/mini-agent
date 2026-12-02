@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 810" width="100%" height="100%">
+<defs>
+  <marker id="arrow-dark" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#1E293B"/></marker>
+  <marker id="arrow-rose" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#BE123C"/></marker>
+  <marker id="arrow-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#0F766E"/></marker>
+  <marker id="arrow-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#B45309"/></marker>
+  <marker id="arrow-indigo" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#3730A3"/></marker>
+</defs>
+<rect width="1440" height="810" fill="#FAF9F6"/>
+<text x="720" y="45" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="26" font-weight="800" fill="#0F172A">OpenCode Architecture: Client/Server HTTP+SSE &amp; Effect Service Graph</text>
+<text x="720" y="71" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#475569">Compiled HttpApi/OpenAPI boundary separating OpenTUI/Desktop/ACP clients from Bun + Effect + SQLite WAL Core</text>
+
+<!-- Layer 1: Multi-Client Surfaces -->
+<rect x="50" y="105" width="1340" height="115" rx="16" fill="#EEF2FF" stroke="#3730A3" stroke-width="2.2"/>
+<rect x="1125" y="116" width="251" height="23" rx="11.5" fill="#3730A3" opacity="0.12"/>
+<text xml:space="preserve" x="1250.5" y="131.5" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#3730A3">packages/{tui,desktop,cli,sdk}</text>
+<text xml:space="preserve" x="68" y="134" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#3730A3">1. Multi-Client Surfaces (All talk to Server via generated typed ClientApi + SSE EventFeed)</text>
+
+<rect x="75" y="148" width="295" height="56" rx="12" fill="#EEF2FF" stroke="#3730A3" stroke-width="2.1"/>
+<text xml:space="preserve" x="222.5" y="171.9" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15.5" font-weight="700" fill="#1E293B">Terminal UI (<tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#3730A3">@opentui/solid</tspan>)</text>
+<text xml:space="preserve" x="222.5" y="196.9" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" fill="#475569">HTTP + SSE <tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#3730A3">server.connected</tspan> &amp; stall watch</text>
+
+<rect x="395" y="148" width="295" height="56" rx="12" fill="#EEF2FF" stroke="#3730A3" stroke-width="2.1"/>
+<text xml:space="preserve" x="542.5" y="171.9" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15.5" font-weight="700" fill="#1E293B">Desktop App (<tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#3730A3">Electron</tspan>)</text>
+<text xml:space="preserve" x="542.5" y="196.9" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" fill="#475569">Sidecar server + shared <tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#3730A3">AppInterface</tspan></text>
+
+<rect x="715" y="148" width="310" height="56" rx="12" fill="#EEF2FF" stroke="#3730A3" stroke-width="2.1"/>
+<text xml:space="preserve" x="870" y="171.9" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15.5" font-weight="700" fill="#1E293B">ACP Bridge (<tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#3730A3">cli/src/acp</tspan>)</text>
+<text xml:space="preserve" x="870" y="196.9" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" fill="#475569">NDJSON stdin/stdout &lt;-&gt; standalone server</text>
+
+<rect x="1050" y="148" width="315" height="56" rx="12" fill="#EEF2FF" stroke="#3730A3" stroke-width="2.1"/>
+<text xml:space="preserve" x="1207.5" y="171.9" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15.5" font-weight="700" fill="#1E293B">Embedded &amp; Remote <tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#3730A3">SDK</tspan></text>
+<text xml:space="preserve" x="1207.5" y="196.9" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" fill="#475569"><tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#3730A3">ServerFetch</tspan> in-proc or remote OpenAPI</text>
+
+<!-- Layer 2: Core Effect Service Graph (Left) + Security & Multi-Agent (Right) -->
+<rect x="50" y="245" width="910" height="290" rx="16" fill="#FFFBEB" stroke="#B45309" stroke-width="2.2"/>
+<rect x="752" y="256" width="194" height="23" rx="11.5" fill="#B45309" opacity="0.12"/>
+<text xml:space="preserve" x="849" y="271.5" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#B45309">packages/{server,core}</text>
+<text xml:space="preserve" x="68" y="274" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#B45309">2. Effect HttpApi Server &amp; Location-Scoped Core Graph (<tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#B45309">instance.ts</tspan>)</text>
+
+<rect x="75" y="295" width="270" height="105" rx="12" fill="#EEF2FF" stroke="#3730A3" stroke-width="2.1"/>
+<text xml:space="preserve" x="90" y="324" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="700" fill="#1E293B"><tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#3730A3">HttpApi</tspan> &amp; <tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#3730A3">EventFeed</tspan></text>
+<text xml:space="preserve" x="90" y="348" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#475569"><tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#3730A3">/openapi.json</tspan> + typed codegen</text>
+<text xml:space="preserve" x="90" y="366" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#475569"><tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#3730A3">GET /api/event</tspan> SSE + 15s heartbeat</text>
+<text xml:space="preserve" x="90" y="384" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#475569"><tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#3730A3">Bus</tspan> volatile + durable aggregate log</text>
+
+<rect x="370" y="295" width="280" height="105" rx="12" fill="#EEF2FF" stroke="#3730A3" stroke-width="2.1"/>
+<text xml:space="preserve" x="385" y="324" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="700" fill="#1E293B"><tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#3730A3">SessionRunnerLLM</tspan> Loop</text>
+<text xml:space="preserve" x="385" y="348" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#475569"><tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#3730A3">SessionInbox</tspan> steer / BetweenTurns</text>
+<text xml:space="preserve" x="385" y="366" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#475569"><tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#3730A3">SessionStep</tspan> + max steps text cap</text>
+<text xml:space="preserve" x="385" y="384" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#475569"><tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#3730A3">SessionRestart</tspan> bounded claim recovery</text>
+
+<rect x="675" y="295" width="260" height="105" rx="12" fill="#FFFBEB" stroke="#B45309" stroke-width="2.1"/>
+<text xml:space="preserve" x="690" y="324" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="700" fill="#1E293B">SQLite WAL &amp; <tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#B45309">Snapshot</tspan></text>
+<text xml:space="preserve" x="690" y="348" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#475569">Drizzle <tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#B45309">Session/Message/Part</tspan></text>
+<text xml:space="preserve" x="690" y="366" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#475569"><tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#B45309">SessionCompaction</tspan> + budgeted prune</text>
+<text xml:space="preserve" x="690" y="384" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#475569">Shadow Git repo + <tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#B45309">SessionRevert</tspan></text>
+
+<rect x="75" y="420" width="420" height="96" rx="12" fill="#F0FDFA" stroke="#0F766E" stroke-width="2.1"/>
+<text xml:space="preserve" x="90" y="452" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="700" fill="#1E293B"><tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#0F766E">Tool.Service</tspan> + Forked Fibers + <tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#0F766E">CodeMode</tspan></text>
+<text xml:space="preserve" x="90" y="476" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#475569"><tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#0F766E">read/edit/write/shell/patch/grep/glob/subagent/skill</tspan></text>
+<text xml:space="preserve" x="90" y="495" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#475569"><tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#0F766E">ToolOutput.truncate</tspan> (2000L / 50KiB, 7d spill) + input-repair</text>
+
+<rect x="515" y="420" width="420" height="96" rx="12" fill="#FFFBEB" stroke="#B45309" stroke-width="2.1"/>
+<text xml:space="preserve" x="530" y="452" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="700" fill="#1E293B">Scoped Plugins, Skills &amp; Agents (<tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#B45309">@opencode/plugin</tspan>)</text>
+<text xml:space="preserve" x="530" y="476" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#475569"><tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#B45309">Scope.addFinalizer</tspan> hooks (tool / session / permission / retry)</text>
+<text xml:space="preserve" x="530" y="495" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#475569"><tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#B45309">SKILL.md</tspan> (.opencode/.claude/.agents) + MD Agents &amp; Commands</text>
+
+<!-- Right Box: Security, Permissions & Subagents -->
+<rect x="990" y="245" width="400" height="290" rx="16" fill="#FFF1F2" stroke="#BE123C" stroke-width="2.2"/>
+<rect x="1220" y="256" width="156" height="23" rx="11.5" fill="#BE123C" opacity="0.12"/>
+<text xml:space="preserve" x="1298" y="271.5" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#BE123C">Policy &amp; Delegation</text>
+<text xml:space="preserve" x="1008" y="274" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#BE123C">3. Permissions &amp; Subagents</text>
+
+<rect x="1015" y="295" width="350" height="74" rx="12" fill="#FFF1F2" stroke="#BE123C" stroke-width="2.1"/>
+<text xml:space="preserve" x="1030" y="325" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="700" fill="#1E293B"><tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#BE123C">PermissionPolicy</tspan> Ruleset Algebra</text>
+<text xml:space="preserve" x="1030" y="350" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#475569"><tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#BE123C">rules/override/fallback</tspan>, Wildcard, <tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#BE123C">deny &gt; ask &gt; allow</tspan></text>
+
+<rect x="1015" y="380" width="350" height="74" rx="12" fill="#FFF1F2" stroke="#BE123C" stroke-width="2.1"/>
+<text xml:space="preserve" x="1030" y="410" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="700" fill="#1E293B"><tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#BE123C">ShellScan</tspan> + External Dir Guard</text>
+<text xml:space="preserve" x="1030" y="435" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#475569">Handwritten bash scanner + <tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#BE123C">opaque</tspan> fail-safe (no local OS sandbox)</text>
+
+<rect x="1015" y="465" width="350" height="54" rx="12" fill="#F0FDFA" stroke="#0F766E" stroke-width="2.1"/>
+<text xml:space="preserve" x="1030" y="489" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="14.5" font-weight="700" fill="#1E293B">Background <tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#0F766E">SubagentJob</tspan> (<tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#0F766E">general/explore</tspan>)</text>
+<text xml:space="preserve" x="1030" y="509" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#475569">Depth-1 child session + outbox <tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#0F766E">&lt;background-result&gt;</tspan></text>
+
+<!-- Layer 4: Foundation (AI Wire, MCP, Observability & Simulation) -->
+<rect x="50" y="560" width="1340" height="165" rx="16" fill="#F0FDFA" stroke="#0F766E" stroke-width="2.2"/>
+<rect x="1152" y="571" width="224" height="23" rx="11.5" fill="#0F766E" opacity="0.12"/>
+<text xml:space="preserve" x="1264" y="586.5" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#0F766E">packages/{ai,util,simulation}</text>
+<text xml:space="preserve" x="68" y="589" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0F766E">4. Foundation Layer (Route-Compiled Wire, MCP Client, OTLP Telemetry &amp; Simulation Harness)</text>
+
+<rect x="75" y="610" width="395" height="95" rx="12" fill="#F0FDFA" stroke="#0F766E" stroke-width="2.1"/>
+<text xml:space="preserve" x="90" y="634" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="700" fill="#1E293B">Route-Compiled <tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#0F766E">@opencode/ai</tspan></text>
+<text xml:space="preserve" x="90" y="658" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" fill="#475569">OpenAI Responses (SSE/WS) &amp; Chat / DeepSeek</text>
+<text xml:space="preserve" x="90" y="676" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" fill="#475569">Anthropic 4x explicit <tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#0F766E">cacheControl</tspan></text>
+<text xml:space="preserve" x="90" y="694" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" fill="#475569"><tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#0F766E">LanguageModelV3</tspan> bridge for AI SDK plugins</text>
+
+<rect x="495" y="610" width="420" height="95" rx="12" fill="#FFFBEB" stroke="#B45309" stroke-width="2.1"/>
+<text xml:space="preserve" x="510" y="634" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="700" fill="#1E293B">MCP Transports &amp; <tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#B45309">McpTool</tspan></text>
+<text xml:space="preserve" x="510" y="658" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" fill="#475569"><tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#B45309">McpStdio</tspan> (JSON-RPC) + <tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#B45309">StreamableHTTP</tspan></text>
+<text xml:space="preserve" x="510" y="676" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" fill="#475569">OAuth <tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#B45309">authProvider</tspan> + custom headers</text>
+<text xml:space="preserve" x="510" y="694" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" fill="#475569"><tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#B45309">server_tool</tspan> policy check -&gt; raw tool invoke</text>
+
+<rect x="940" y="610" width="425" height="95" rx="12" fill="#EEF2FF" stroke="#3730A3" stroke-width="2.1"/>
+<text xml:space="preserve" x="955" y="634" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="700" fill="#1E293B">OTLP, Tiered Cost &amp; <tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#3730A3">Simulation</tspan></text>
+<text xml:space="preserve" x="955" y="658" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" fill="#475569"><tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#3730A3">SessionUsage.calculateCost</tspan> (tiered context)</text>
+<text xml:space="preserve" x="955" y="676" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" fill="#475569">OTLP traces/logs + <tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#3730A3">session export --sanitize</tspan></text>
+<text xml:space="preserve" x="955" y="694" text-anchor="start" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" fill="#475569"><tspan font-family="'JetBrains Mono', Consolas, monospace" font-weight="600" fill="#3730A3">packages/simulation</tspan> in-memory HTTP &amp; Drive</text>
+
+<!-- Connectors -->
+<path d="M 520,220 L 520,245" fill="none" stroke="#3730A3" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow-indigo)"/>
+<path d="M 345,347 L 370,347" fill="none" stroke="#1E293B" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow-dark)"/>
+<path d="M 650,347 L 675,347" fill="none" stroke="#1E293B" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow-dark)"/>
+<path d="M 960,390 L 990,390" fill="none" stroke="#BE123C" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 5" marker-end="url(#arrow-rose)"/>
+<path d="M 520,535 L 520,560" fill="none" stroke="#0F766E" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow-teal)"/>
+<rect x="552" y="536" width="166" height="24" rx="11" fill="#FAF9F6" stroke="#0F766E" stroke-width="1.2" opacity="0.97"/>
+<text xml:space="preserve" x="635" y="552" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#0F766E">Effect Layer &amp; Streams</text>
+
+<!-- Legend -->
+<line x1="60" y1="752" x2="1380" y2="752" stroke="#E2E8F0" stroke-width="1.5"/>
+<rect x="165" y="766" width="18" height="14" rx="4" fill="#EEF2FF" stroke="#3730A3" stroke-width="2"/>
+<text x="191" y="778" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13.5" font-weight="600" fill="#334155">Client / Server / Control</text>
+<rect x="455" y="766" width="18" height="14" rx="4" fill="#F0FDFA" stroke="#0F766E" stroke-width="2"/>
+<text x="481" y="778" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13.5" font-weight="600" fill="#334155">Tools / Wire / Runtime</text>
+<rect x="745" y="766" width="18" height="14" rx="4" fill="#FFFBEB" stroke="#B45309" stroke-width="2"/>
+<text x="771" y="778" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13.5" font-weight="600" fill="#334155">SQLite / Snapshot / Skills</text>
+<rect x="1035" y="766" width="18" height="14" rx="4" fill="#FFF1F2" stroke="#BE123C" stroke-width="2"/>
+<text x="1061" y="778" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13.5" font-weight="600" fill="#334155">Policy / ShellScan / Guard</text>
+</svg>

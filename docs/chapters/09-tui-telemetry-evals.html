@@ -6,7 +6,7 @@
   <title>第 09 章：终端渲染、可观测性与评测闭环</title>
   <script src="../assets/mermaid.min.js"></script>
   <script src="../assets/app.js?v=20261202"></script>
-  <link rel="stylesheet" href="../assets/styles.css?v=20261202">
+  <link rel="stylesheet" href="../assets/styles.css?v=20261202-2">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到正文</a>
@@ -23,7 +23,7 @@
       <button class="sidebar-close" type="button" aria-label="关闭章节目录">×</button>
       <header class="sidebar-brand">
         <a class="brand-title" id="sidebar-title" href="../index.html">Agent Harness 架构深潜</a>
-        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code</span>
+        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code · OpenCode</span>
       </header>
       <div class="sidebar-tools">
         <input id="sidebar-filter" type="search" placeholder="搜索章节" aria-label="搜索章节" aria-controls="chapter-list" autocomplete="off">
@@ -82,6 +82,7 @@
     <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="o-tui">Pi 差分 TUI 渲染流</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="o-tel">Telemetry 成本与缓存守卫</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="o-eval">Evals 配对盲测对照流</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="o-opencode">OpenCode OpenTUI + Tiered Usage + Simulation</button>
   </div>
   <div class="code-tab-panel active" data-panel="o-tui"><div class="mermaid-card">
   <div class="mermaid-header">
@@ -139,8 +140,24 @@
   Judge -- &quot;No&quot; --&gt; Lift[&quot;summarizeEvalObservations() 计算配对净提升&quot;]</pre>
   </div>
 </div></div>
+  <div class="code-tab-panel" data-panel="o-opencode" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">OpenCode OpenTUI SolidJS + OTLP/Usage 分级计费 + Simulation 测试流</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart LR
+  TUI[&quot;OpenTUI (@opentui/solid) createCliRenderer&quot;] -- &quot;SSE + stall 检测&quot; --&gt; Bus[&quot;Bus (live stream + durable log)&quot;]
+  Bus --&gt; OTLP[&quot;OTLP Traces/Logs + Structured Log&quot;]
+  Step[&quot;SessionStep 完成&quot;] --&gt; Cost[&quot;SessionUsage.calculateCost(): 按 context 阶梯计费 + reasoning + cache&quot;]
+  Sim[&quot;packages/simulation: 内存 HTTP + Drive 驱动流&quot;] --&gt; Verify[&quot;确定性回归: 权限顺序 / 子代理深度 / Git Snapshot&quot;]</pre>
+  </div>
+</div></div>
 </div>
-        <h2 id="infrastructure-source">三、三大工程基础设施源码解剖</h2>
+        <h2 id="infrastructure-source">三、四大工程基础设施源码解剖</h2>
         <h3 id="terminal-rendering">1. 终端渲染引擎：<code>pi-tui</code> 保留模式行级差分 vs Claude <code>Ink + Pure-TS Yoga</code></h3>
         <p>在 <code>pi_code</code> 与 <code>claude-code</code> 中，我们观察到了两条截然不同的 TUI 演进路线：</p>
         <ul>
@@ -178,14 +195,21 @@
             </ul>
           </li>
         </ul>
+        <h3 id="opencode-tui-telemetry-sim">4. OpenCode：OpenTUI 客户端分离、阶梯上下文计费与 <code>packages/simulation</code></h3>
+        <ul>
+          <li><strong>HTTP/SSE 解耦终端（<a href="https://github.com/anomalyco/opencode/blob/dev/packages/tui/src/app.tsx#L217" target="_blank" rel="noopener noreferrer">tui/src/app.tsx</a> &amp; <a href="https://github.com/anomalyco/opencode/blob/dev/packages/client/src/solid/connection.ts#L86" target="_blank" rel="noopener noreferrer">solid/connection.ts</a>）</strong>：TUI 由 OpenTUI core（<code>createCliRenderer</code>）与 <code>@opentui/solid</code> 驱动，并不直接引入核心 Loop 模块，而是先等待 SSE 首帧 <code>server.connected</code> 并持续监控事件流停滞（Stall Detection）。</li>
+          <li><strong><code>Bus</code> + OTLP + 阶梯上下文计费与脱敏导出</strong>：<a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/bus.ts#L146" target="_blank" rel="noopener noreferrer">bus.ts</a> 分离瞬态实时订阅与持久聚合日志，配合 <a href="https://github.com/anomalyco/opencode/blob/dev/packages/util/src/observability/otlp.ts#L64" target="_blank" rel="noopener noreferrer">otlp.ts</a> 导出 Traces/Logs；<a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/session/usage.ts#L22" target="_blank" rel="noopener noreferrer">session/usage.ts</a> 不仅拆分 <code>input / output / reasoning / cache.read / cache.write</code>，还支持按当前总上下文体积匹配阶梯费率（Tiered Context Pricing），同时在 <a href="https://github.com/anomalyco/opencode/blob/dev/packages/core/src/session/transfer.ts#L342" target="_blank" rel="noopener noreferrer">transfer.ts</a> 提供 <code>session export --sanitize</code> 脱敏导出。</li>
+          <li><strong>内存确定性仿真仓（<a href="https://github.com/anomalyco/opencode/blob/dev/packages/simulation/src/backend/network.ts#L52" target="_blank" rel="noopener noreferrer">packages/simulation</a>）</strong>：除了常规单测（权限优先级、子代理深度/取消、真实 Git Snapshot 恢复、TUI 审批弹窗防父覆盖子），OpenCode 专门建了一个内存 HTTP 路由与 Drive 驱动仿真包，在无真实网络和 API Key 的条件下精确演练流式中断与多轮工具交互。</li>
+        </ul>
         <hr />
         <h2 id="source-and-metrics">四、关键源码与指标定义对照</h2>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
     <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="tui">Pi TUI (<code>tui-main-screen.ts</code>:269-308)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="telemetry">Telemetry (<code>ai/telemetry.ts</code>:64 &amp;amp; <code>metrics.ts</code>)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="evals">Evals (<code>packages/evals/src/plan.ts</code> &amp;amp; <code>report.ts</code>)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="telemetry">Telemetry (<code>ai/telemetry.ts</code>:64 &amp; <code>metrics.ts</code>)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="evals">Evals (<code>packages/evals/src/plan.ts</code> &amp; <code>report.ts</code>)</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude-ui">Claude UI (<code>CHANGELOG.md</code>:8052, 9945)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="opencode-usage">OpenCode (<code>session/usage.ts</code>:22-41)</button>
   </div>
   <div class="code-tab-panel active" data-panel="tui"><pre><code class="language-ts">// packages/tui/src/tui-main-screen.ts:269-308 (保留模式行级渲染与同步输出)
 let newLines = this.resolveFakeCursors(
@@ -219,6 +243,27 @@ const fullRender = (clear: boolean): void =&gt; {
 # - 打包 Bun 运行时优化启动冷延时 (CHANGELOG.md:8052)
 # - 将原本依赖 WASM 的 yoga-layout 彻底替换为纯 TypeScript 实现 (CHANGELOG.md:9945)
 #   消除了 WASM 初始化阻塞并减少了单元格缓冲前后帧 Diff 时的跨界开销</code></pre></div>
+  <div class="code-tab-panel" data-panel="opencode-usage" hidden><pre><code class="language-ts">// packages/core/src/session/usage.ts:22-41 (按上下文体积阶梯定价与 Reasoning/Cache 分账)
+export function calculateCost(costs: Model.Info[&quot;cost&quot;], usage: TokenUsage.Info) {
+  const context = usage.input + usage.cache.read + usage.cache.write
+  const tier = costs
+    .filter((cost) =&gt; cost.tier?.type === &quot;context&quot; &amp;&amp; context &gt; cost.tier.size)
+    .toSorted((a, b) =&gt; (b.tier?.size ?? 0) - (a.tier?.size ?? 0))[0]
+  const cost = tier ?? costs.find((cost) =&gt; cost.tier === undefined)
+  if (!cost) return Money.USD.zero
+  return Money.USD.make(
+    (usage.input * finite(cost.input) +
+      (usage.output + usage.reasoning) * finite(cost.output) +
+      usage.cache.read * finite(cost.cache.read) +
+      usage.cache.write * finite(cost.cache.write)) /
+      1_000_000,
+  )
+}
+
+export type Recorded = {
+  readonly tokens: TokenUsage.Info
+  readonly cost: Money.USD
+}</code></pre></div>
 </div>
 
         <hr />
@@ -286,10 +331,11 @@ const fullRender = (clear: boolean): void =&gt; {
         <li class="toc-level-2"><a href="#engineering-thesis">一、核心命题：工程化的最后一块拼图——「不撕裂的交互面」「可度量的成本账单」与「防退化的评测闭环」</a></li>
         <li class="toc-level-2"><a href="#engineering-feedback-loop">二、设计思想演化：从「暴力重绘终端 + 肉眼 Vibe Check」到「可量化工程闭环」</a></li>
         <li class="toc-level-2"><a href="#per-system-obs-flows">渲染管线、遥测账本与隔离评测闭环（Mermaid）</a></li>
-        <li class="toc-level-2"><a href="#infrastructure-source">三、三大工程基础设施源码解剖</a></li>
+        <li class="toc-level-2"><a href="#infrastructure-source">三、四大工程基础设施源码解剖</a></li>
         <li class="toc-level-3"><a href="#terminal-rendering">1. 终端渲染引擎：pi-tui 保留模式行级差分 vs Claude Ink + Pure-TS Yoga</a></li>
-        <li class="toc-level-3"><a href="#telemetry-and-cost">2. 遥测契约、成本守卫与缓存归因（packages/telemetry &amp;amp; pi-ai）</a></li>
-        <li class="toc-level-3"><a href="#deterministic-evals">3. 确定性评测与盲测对照（packages/evals &amp;amp; test/suite/harness.ts）</a></li>
+        <li class="toc-level-3"><a href="#telemetry-and-cost">2. 遥测契约、成本守卫与缓存归因（packages/telemetry &amp; pi-ai）</a></li>
+        <li class="toc-level-3"><a href="#deterministic-evals">3. 确定性评测与盲测对照（packages/evals &amp; test/suite/harness.ts）</a></li>
+        <li class="toc-level-3"><a href="#opencode-tui-telemetry-sim">4. OpenCode：OpenTUI 客户端分离、阶梯上下文计费与 packages/simulation</a></li>
         <li class="toc-level-2"><a href="#source-and-metrics">四、关键源码与指标定义对照</a></li>
         <li class="toc-level-2"><a href="#tradeoffs-and-antipatterns">五、系统工程权衡与反模式警示</a></li>
         <li class="toc-level-3"><a href="#checklist">本章要点 Checklist</a></li>

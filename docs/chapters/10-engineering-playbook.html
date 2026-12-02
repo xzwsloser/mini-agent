@@ -6,7 +6,7 @@
   <title>第 10 章：生产级 Agent Harness 工程手册（选型、反模式与落地蓝图）</title>
   <script src="../assets/mermaid.min.js"></script>
   <script src="../assets/app.js?v=20261202"></script>
-  <link rel="stylesheet" href="../assets/styles.css?v=20261202">
+  <link rel="stylesheet" href="../assets/styles.css?v=20261202-2">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到正文</a>
@@ -23,7 +23,7 @@
       <button class="sidebar-close" type="button" aria-label="关闭章节目录">×</button>
       <header class="sidebar-brand">
         <a class="brand-title" id="sidebar-title" href="../index.html">Agent Harness 架构深潜</a>
-        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code</span>
+        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code · OpenCode</span>
       </header>
       <div class="sidebar-tools">
         <input id="sidebar-filter" type="search" placeholder="搜索章节" aria-label="搜索章节" aria-controls="chapter-list" autocomplete="off">
@@ -144,13 +144,14 @@
   Q2 -- &quot;普通信任仓库&quot; --&gt; PiStyle[&quot;Pi 极简原型: 4~6工具 + JSONL 树 + FauxProvider&quot;]
   Q2 -- &quot;跑不可信仓库/自动化&quot; --&gt; PiVM[&quot;Pi 原型 + Docker / Gondolin Micro-VM + 代理层密钥&quot;]
   Q1 -- &quot;桌面端 / IDE 插件 / 企业可控&quot; --&gt; CodexStyle[&quot;Codex 原型: JSON-RPC App-Server + 双轴 OS 沙箱 + Worktree&quot;]
+  Q1 -- &quot;前后端解耦 / Remote / Desktop+TUI&quot; --&gt; OpenCodeStyle[&quot;OpenCode 原型: HttpApi/OpenAPI + SSE + SQLite WAL + Git Snapshot&quot;]
   Q1 -- &quot;多产品面同源衍生 (Web/ACP/SDK)&quot; --&gt; DSHStyle[&quot;DeepSeek 原型: 插件服务容器 + 可逆 Effect + Profile/Patch&quot;]
   Q1 -- &quot;长程后台无人值守 (小时级)&quot; --&gt; DurableStyle[&quot;Pi Durable 原型: Intent Commit + Safe Replay + QuickJS CodeMode&quot;]
   PiStyle --&gt; Next[&quot;立刻进入第 11 章: 亲手搭建 Mini-Agent!&quot;]
   PiVM --&gt; Next</pre>
   </div>
 </div>
-        <h2 id="architecture-decision-matrix">三、四大场景架构选型决策树</h2>
+        <h2 id="architecture-decision-matrix">三、五大场景架构选型决策树</h2>
         <p>面对不同的产品定位与团队资源，可直接对照以下决策矩阵选型起步骨架：</p>
         <div class="table-wrap" role="region" aria-labelledby="architecture-decision-matrix" tabindex="0">
           <table class="comparison-table" aria-labelledby="architecture-decision-matrix">
@@ -174,6 +175,12 @@
                 <td><strong>OpenAI Codex (<code>codex-rs</code>)</strong></td>
                 <td>Rust/强类型核心 + <code>App-Server</code> JSON-RPC 解耦客户端 + OS 原生双轴沙箱（Seatbelt/bwrap+seccomp） + <code>WorktreeManager</code></td>
                 <td>切勿只做纯应用层弹窗而无内核级进程沙箱</td>
+              </tr>
+              <tr>
+                <th scope="row"><strong>跨端一致体验（TUI / Electron Desktop / Web / 嵌入式 SDK）</strong></th>
+                <td><strong>OpenCode (<code>anomalyco/opencode</code>)</strong></td>
+                <td>Effect <code>HttpApi</code> + <code>/openapi.json</code> 自动生成 SDK + SSE 事件流 + Drizzle SQLite WAL + Shadow Git <code>Snapshot</code> 回退 + <code>PermissionPolicy</code></td>
+                <td>若面向不可信外部仓库，务必外挂 Container / MicroVM 沙箱（不能只靠手写 <code>ShellScan</code> 弹窗）</td>
               </tr>
               <tr>
                 <th scope="row"><strong>多端衍生平台（Web/ACP/SDK/Headless 共享内核）</strong></th>
@@ -217,10 +224,37 @@
           <li>若进入长程后台/无人值守场景，升级到 <strong><code>Intent Commit + Checkpoint + Safe Replay</code> 持久化状态机</strong>（参考 <code>pi-durable</code>），并建立独立容器化的 <strong>Paired A/B Eval 评测流水线</strong> 护航每一次 Prompt 与 Harness 演进。</li>
         </ul>
         <hr />
-        <h2 id="closing">五、全书核心结语</h2>
+        <h2 id="handbook-meta-analysis">五、对本 Agent Harness 架构教程的全景审视与五系统方法论复盘</h2>
+        <p>当我们将 <strong>OpenCode</strong> 纳入原本由 Pi、Codex、DeepSeek Harness 与 Claude Code 组成的坐标系后，不仅补齐了第五块拼图，也正好可以跳出细节，用系统工程的视角对<strong>这本 11 章架构教程本身的设计、优势与边界盲区</strong>做一次冷峻的复盘：</p>
+        <ol type="1">
+          <li><strong>纳入 OpenCode 暴露出的四个「原视角盲区」</strong>：
+            <ul>
+              <li><strong>Web 原生 HttpApi + 同构 Fetch 协议面</strong>：前四套系统偏向 stdin/stdout JSONL（Pi RPC / DeepSeek ACP）或 Rust 专用协议（Codex App-Server）；OpenCode 证明了用 Effect <code>HttpApi</code> + <code>/openapi.json</code> 自动生成 SDK + SSE 心跳流 + 进程内 <code>ServerFetch</code>，能以一套代码无痛统一 OpenTUI、Electron Desktop、Web 与 CLI。</li>
+              <li><strong>影子 Git 树（Shadow Git Snapshot）作为文件层安全网</strong>：在未能配置 OS 沙箱的本地开发场景中，利用独立快照仓库按 Step 自动追踪并一键还原文件改动，往往比空泛的事前弹窗更能挽救真实误操作。</li>
+              <li><strong>模型容错的「输入修复钩子（<code>tool-input-repair</code>）」</strong>：跨模型迁移时模型经常沿用肌肉记忆发出 <code>bash</code> 而非注册名 <code>shell</code>；在 Harness 边界做透明别名修复，投入不足 30 行代码却显著提升兼容鲁棒性。</li>
+              <li><strong>内存网络 + Drive 驱动仿真仓（<code>packages/simulation</code>）</strong>：补上了纯单测 <code>FauxProvider</code> 与重型 Docker <code>evals</code> 之间的中间地带——无需启动容器即可演练多轮流中断与权限状态机交互。</li>
+            </ul>
+          </li>
+          <li><strong>本教程现有的三个结构强项（为什么这套知识体系有效）</strong>：
+            <ul>
+              <li><strong>以「系统不变量」而非 API 手册组织章节</strong>：从 KV-Cache 前缀稳定性、Tool-Pair 闭合性、并发读写屏障到 Intent-Before-Effect，抓住了跨模型、跨框架多年不变的底层物理约束。</li>
+              <li><strong>严谨的「Direct Source vs Reconstruction」证据纪律</strong>：源码实查纠正了多项社区迷思（如诚实指明当前 OpenCode v2 中 <code>edit/write</code> 运行时 LSP 诊断尚在 TODO、Bash 扫描已改为手写 <code>ShellScan</code>、本地无 Seatbelt/bwrap 沙箱），避免学习者拿二手传言做架构选型。</li>
+              <li><strong>理论—原型闭环</strong>：通过第 11 章 ~700 行零依赖 <code>mini-agent</code>，让第 02–05 章所有抽象概念全部落到可逐行单步调试、可跑测试的实体代码中。</li>
+            </ul>
+          </li>
+          <li><strong>面向高阶读者的四个后续拓展专题（本教程暂未展开）</strong>：多租户云端网关鉴权与 Token 配额熔断、LSP 实时编译器诊断注入对延迟与 Token 收益的定量实验、长周期跨模型版本迭代时的 Eval 基准漂移治理，以及云端 MicroVM 池预热与状态快照迁移编排。</li>
+        </ol>
+        <aside class="callout callout-tip">
+          <div class="callout-title">实用偷师建议：今天就能搬进自建 Harness 的 3 个 OpenCode 设计</div>
+          <div class="callout-body">
+            <p>学习者完全不必为用上某个特性而重写成整套 Effect/Bun 全家桶。建议优先提取 OpenCode 的三个低成本高回报模式：(1) 用只读影子 <code>git</code> / 树对象做每步快照与 <code>FSUtil.contains</code> 防越界回滚；(2) 采用 <code>rules / override / fallback</code> 三态策略代数 + <code>deny &gt; ask &gt; allow</code> 格序统一收口工具权限；(3) 在 <code>tool-input-repair</code> 里为高频别名工具做无感兼容映射。</p>
+          </div>
+        </aside>
+        <hr />
+        <h2 id="closing">六、全书核心结语</h2>
         <blockquote>
           <p><strong>真正拉开 Agent 工程代差的，从来不是谁多写了几句巧妙的 Prompt 咒语，而是谁把「无状态概率模型」与「有状态确定性系统工程」之间的接缝打磨得滴水不漏。</strong><br />
-          Pi 的<strong>极简透明与树状投影</strong>、Codex 的<strong>双轴内核隔离与协议边界</strong>、DeepSeek Harness 的<strong>可逆插件微内核</strong>、以及 Claude Code 的<strong>精细控制面与上下文梯度缩减</strong>，共同构成了当今 Agent Harness 架构设计的四座灯塔。理解它们的取舍，你便拥有了亲手构建下一代生产级智能体系统的完整蓝图。</p>
+          Pi 的<strong>极简透明与树状投影</strong>、Codex 的<strong>双轴内核隔离与协议边界</strong>、DeepSeek Harness 的<strong>可逆插件微内核</strong>、Claude Code 的<strong>精细控制面与上下文梯度缩减</strong>、以及 OpenCode 的<strong>HttpApi Client/Server 解耦与影子 Git 快照网</strong>，共同构成了当今 Agent Harness 架构设计的五座灯塔。理解它们的取舍，你便拥有了亲手构建下一代生产级智能体系统的完整蓝图。</p>
         </blockquote>
 
         <section class="learner-box" aria-label="学习者视角总结">
@@ -262,13 +296,14 @@
         <li class="toc-level-2"><a href="#architecture-selection-thesis">一、核心命题：架构选型不是「谁更高级」，而是「匹配你的信任边界、产品形态与迭代阶段」</a></li>
         <li class="toc-level-2"><a href="#production-antipatterns">二、十大生产级反模式清单（Anti-Patterns Checklist）</a></li>
         <li class="toc-level-2"><a href="#architecture-decision-tree">架构选型决策树（Mermaid）</a></li>
-        <li class="toc-level-2"><a href="#architecture-decision-matrix">三、四大场景架构选型决策树</a></li>
+        <li class="toc-level-2"><a href="#architecture-decision-matrix">三、五大场景架构选型决策树</a></li>
         <li class="toc-level-2"><a href="#durable-harness-roadmap">四、从 MVP 到生产级 Durable Harness 的四阶段演进路线</a></li>
         <li class="toc-level-3"><a href="#phase-1-minimum-loop">Phase 1：最小透明闭环（Week 1–2）</a></li>
         <li class="toc-level-3"><a href="#phase-2-cache-and-capabilities">Phase 2：缓存经济性与能力扩展（Week 3–4）</a></li>
         <li class="toc-level-3"><a href="#phase-3-isolation-and-interfaces">Phase 3：物理安全与多面解耦（Month 2）</a></li>
         <li class="toc-level-3"><a href="#phase-4-subagents-and-durability">Phase 4：上下文隔离集群与持久化恢复（Month 3+）</a></li>
-        <li class="toc-level-2"><a href="#closing">五、全书核心结语</a></li>
+        <li class="toc-level-2"><a href="#handbook-meta-analysis">五、对本 Agent Harness 架构教程的全景审视与五系统方法论复盘</a></li>
+        <li class="toc-level-2"><a href="#closing">六、全书核心结语</a></li>
       </ul>
       </nav>
     </aside>
