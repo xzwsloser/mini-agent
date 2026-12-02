@@ -173,23 +173,23 @@
   </div>
   <div class="mermaid-diagram" data-mermaid-rendered="false">
     <pre class="mermaid-source">sequenceDiagram
-  participant Loop as MiniAgent Loop
+  participant Agent as MiniAgent Loop
   participant Part as partitionToolCalls()
   participant Hook as PreToolUse &amp; Path Jail
   participant Guard as guardOutput() (2000行/50KiB)
-  Loop-&gt;&gt;Part: 传入 [read, grep, write, read]
-  Part--&gt;&gt;Loop: 切分为 Batch0[Parallel: read, grep] -&gt; Batch1[Serial: write] -&gt; Batch2[read]
+  Agent-&gt;&gt;Part: 传入 [read, grep, write, read]
+  Part--&gt;&gt;Agent: 切分为 Batch0[Parallel: read, grep] -&gt; Batch1[Serial: write] -&gt; Batch2[read]
   par Batch 0 并发执行
-    Loop-&gt;&gt;Hook: 校验 read 路径是否在工作区内
+    Agent-&gt;&gt;Hook: 校验 read 路径是否在工作区内
     Hook-&gt;&gt;Guard: 执行 read 并截断大输出
   and
-    Loop-&gt;&gt;Hook: 校验 grep 路径
+    Agent-&gt;&gt;Hook: 校验 grep 路径
     Hook-&gt;&gt;Guard: 超限则落盘至 temp .log 并返回摘要+路径
   end
-  Note over Loop,Hook: 等待 Batch 0 全部 settles 后才启动写屏障 Batch 1
-  Loop-&gt;&gt;Hook: PreToolUse 检查 write + withFileLock(path)
-  Hook--&gt;&gt;Loop: 写入完成 -&gt; 启动 Batch 2 (read)
-  Loop--&gt;&gt;Loop: 按原调用下标 [0, 1, 2, 3] 保序写回 SessionTree</pre>
+  Note over Agent,Hook: 等待 Batch 0 全部 settles 后才启动写屏障 Batch 1
+  Agent-&gt;&gt;Hook: PreToolUse 检查 write + withFileLock(path)
+  Hook--&gt;&gt;Agent: 写入完成 -&gt; 启动 Batch 2 (read)
+  Agent--&gt;&gt;Agent: 按原调用下标 [0, 1, 2, 3] 保序写回 SessionTree</pre>
   </div>
 </div>
         <div class="mermaid-card">

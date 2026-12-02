@@ -115,7 +115,22 @@ for (const rel of htmlFiles) {
     }
   }
 
-  // 5. Verify Mermaid blocks start with recognized diagram headers
+  // 5. Verify Mermaid blocks start with recognized diagram headers and avoid reserved sequence IDs
+  const reservedSequenceIds = new Set([
+    "loop",
+    "alt",
+    "opt",
+    "par",
+    "and",
+    "else",
+    "end",
+    "rect",
+    "note",
+    "box",
+    "critical",
+    "break",
+    "option",
+  ]);
   const mermaidRegex = /<pre class="mermaid-source">([\s\S]*?)<\/pre>/g;
   for (const match of html.matchAll(mermaidRegex)) {
     totalMermaid += 1;
@@ -127,6 +142,14 @@ for (const rel of htmlFiles) {
     if (!validMermaidHeaders.some((hdr) => body.startsWith(hdr))) {
       const firstLine = body.split("\n", 1)[0];
       errors.push(`${rel}: invalid Mermaid header "${firstLine}"`);
+    }
+    if (body.startsWith("sequenceDiagram")) {
+      for (const pMatch of body.matchAll(/^\s*(?:participant|actor)\s+([A-Za-z0-9_-]+)/gm)) {
+        const id = pMatch[1];
+        if (reservedSequenceIds.has(id.toLowerCase())) {
+          errors.push(`${rel}: reserved Mermaid sequence participant id "${id}"`);
+        }
+      }
     }
   }
 }
