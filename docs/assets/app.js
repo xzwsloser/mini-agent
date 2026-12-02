@@ -351,28 +351,152 @@
     }
   }
 
-  function initCopyButtons() {
-    document.querySelectorAll('pre:not(.mermaid-source)').forEach(pre => {
-      const button = document.createElement('button');
-      const wrapper = document.createElement('div');
-      const code = pre.querySelector('code');
-      const plainText = pre.textContent;
-      let reset;
+  const LANG_LABELS = {
+    ts: 'TypeScript',
+    typescript: 'TypeScript',
+    js: 'JavaScript',
+    javascript: 'JavaScript',
+    rust: 'Rust',
+    rs: 'Rust',
+    python: 'Python',
+    py: 'Python',
+    json: 'JSON',
+    bash: 'Bash',
+    sh: 'Shell',
+    text: 'Text',
+    'file-tree': 'Directory Tree',
+  };
 
+  const LANG_LEXERS = {
+    ts: /(?<comment>\/\/[^\n]*|\/\*[\s\S]*?\*\/)|(?<string>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|(?<keyword>\b(?:import|from|export|default|type|interface|class|extends|implements|enum|const|let|var|function|async|await|return|if|else|switch|case|break|continue|for|while|do|try|catch|finally|throw|new|typeof|instanceof|in|of|as|is|keyof|readonly|private|public|protected|static|true|false|null|undefined|void|never|unknown|any)\b)|(?<number>\b(?:0x[\da-fA-F_]+|\d[\d_]*(?:\.\d[\d_]*)?)\b)|(?<type>\b(?:Promise|Record|Partial|Required|Readonly|Pick|Omit|Map|Set|Array|Error|AbortSignal|AbortController|Uint8Array|Buffer|RegExp|string|number|boolean|object|bigint|symbol|[A-Z][A-Za-z0-9_]*)\b)|(?<fn>\b[a-z_$][\w$]*(?=\s*\())/g,
+    rust: /(?<comment>\/\/[^\n]*|\/\*[\s\S]*?\*\/)|(?<attr>#!?\[[^\]]+\])|(?<string>"(?:\\.|[^"\\])*")|(?<keyword>\b(?:pub|fn|struct|enum|impl|trait|type|where|use|mod|crate|super|self|Self|let|mut|const|static|async|await|move|match|if|else|loop|while|for|in|return|break|continue|as|ref|true|false|Some|None|Ok|Err|unsafe|dyn)\b)|(?<number>\b(?:0x[\da-fA-F_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:usize|isize|u8|u16|u32|u64|i8|i16|i32|i64|f32|f64)?)\b)|(?<type>\b(?:String|str|Vec|Option|Result|Box|Arc|Mutex|RwLock|HashMap|HashSet|PathBuf|Path|bool|usize|isize|u8|u16|u32|u64|i32|i64|[A-Z][A-Za-z0-9_]*)\b)|(?<fn>\b[a-z_][a-zA-Z0-9_]*!?(?=\s*\())/g,
+    python: /(?<comment>#[^\n]*)|(?<attr>@[A-Za-z_][\w.]*)|(?<string>"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(?<keyword>\b(?:import|from|as|def|async|await|class|return|yield|if|elif|else|for|while|in|is|not|and|or|try|except|finally|raise|with|pass|break|continue|lambda|True|False|None|self|cls)\b)|(?<number>\b\d[\d_]*(?:\.\d[\d_]*)?\b)|(?<type>\b(?:str|int|float|bool|list|dict|set|tuple|Any|Optional|Union|Sequence|Mapping|[A-Z][A-Za-z0-9_]*)\b)|(?<fn>\b[a-z_][\w]*(?=\s*\())/g,
+    json: /(?<attr>"(?:\\.|[^"\\])*"(?=\s*:))|(?<string>"(?:\\.|[^"\\])*")|(?<keyword>\b(?:true|false|null)\b)|(?<number>-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)/g,
+    bash: /(?<comment>#[^\n]*)|(?<string>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(?<keyword>\b(?:export|cd|git|node|npm|npx|curl|mkdir|rm|ls|cat|grep|rg|if|then|else|fi|for|do|done)\b)|(?<attr>--?[A-Za-z0-9_-]+|\$[A-Za-z_][\w]*)/g,
+    'file-tree': /(?<comment>#[^\n]*)|(?<punct>├──|└──|│)|(?<fn>[\w.-]+\/)/g,
+  };
+
+  function escapeHtml(text) {
+    return text
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  function wrapToken(tokenClass, value) {
+    if (!value.includes('\n')) {
+      return '<span class="' + tokenClass + '">' + escapeHtml(value) + '</span>';
+    }
+    return value
+      .split('\n')
+      .map(part => (part ? '<span class="' + tokenClass + '">' + escapeHtml(part) + '</span>' : ''))
+      .join('\n');
+  }
+
+  function highlightToLinesHtml(raw, lang) {
+    const normalized = lang === 'typescript' || lang === 'js' || lang === 'javascript'
+      ? 'ts'
+      : lang === 'rs'
+        ? 'rust'
+        : lang === 'py'
+          ? 'python'
+          : lang === 'sh'
+            ? 'bash'
+            : lang;
+
+    const lexer = LANG_LEXERS[normalized];
+    let html;
+    if (!lexer) {
+      html = escapeHtml(raw);
+    } else {
+      lexer.lastIndex = 0;
+      let cursor = 0;
+      let out = '';
+      for (const match of raw.matchAll(lexer)) {
+        const idx = match.index ?? 0;
+        if (idx > cursor) out += escapeHtml(raw.slice(cursor, idx));
+        const groups = match.groups || {};
+        const groupName = Object.keys(groups).find(k => groups[k] !== undefined);
+        out += groupName ? wrapToken('tok-' + groupName, match[0]) : escapeHtml(match[0]);
+        cursor = idx + match[0].length;
+      }
+      if (cursor < raw.length) out += escapeHtml(raw.slice(cursor));
+      html = out;
+    }
+
+    return html
+      .split('\n')
+      .map(line => '<span class="code-line">' + line + '</span>')
+      .join('');
+  }
+
+  function initCodeBlocks() {
+    document.querySelectorAll('pre:not(.mermaid-source)').forEach(pre => {
+      const code = pre.querySelector('code');
+      const rawText = (code ? code.textContent : pre.textContent || '').replace(/\n$/, '');
+      const langClass = code ? [...code.classList].find(c => c.startsWith('language-')) : null;
+      const lang = pre.classList.contains('file-tree')
+        ? 'file-tree'
+        : langClass
+          ? langClass.slice('language-'.length)
+          : 'text';
+
+      const lineCount = rawText ? rawText.split('\n').length : 1;
+      const showLineNumbers = lineCount >= 2 && lang !== 'file-tree';
+      if (showLineNumbers) pre.classList.add('code-has-lines');
+
+      const linesHtml = highlightToLinesHtml(rawText, lang);
+      if (code) {
+        code.innerHTML = linesHtml;
+      } else {
+        pre.innerHTML = linesHtml;
+      }
+
+      const wrapper = document.createElement('div');
       wrapper.className = 'code-block';
-      pre.before(wrapper);
-      wrapper.append(pre);
+
+      const header = document.createElement('div');
+      header.className = 'code-block-header';
+
+      const meta = document.createElement('div');
+      meta.className = 'code-block-meta';
+      const dots = document.createElement('span');
+      dots.className = 'code-dots';
+      dots.setAttribute('aria-hidden', 'true');
+      dots.innerHTML = '<i></i><i></i><i></i>';
+
+      const langBadge = document.createElement('span');
+      langBadge.className = 'code-lang-badge';
+      langBadge.textContent = LANG_LABELS[lang] || lang.toUpperCase();
+      meta.append(dots, langBadge);
+
+      if (lineCount >= 4) {
+        const countBadge = document.createElement('span');
+        countBadge.className = 'code-line-count';
+        countBadge.textContent = lineCount + ' 行';
+        meta.append(countBadge);
+      }
+
+      const actions = document.createElement('div');
+      actions.className = 'code-block-actions';
+      const button = document.createElement('button');
       button.type = 'button';
       button.className = 'copy-button';
       button.textContent = '复制';
       button.setAttribute('aria-live', 'polite');
-      pre.append(button);
+
+      let reset;
       button.addEventListener('click', async () => {
-        const copied = await copyText(code ? code.textContent : plainText);
+        const copied = await copyText(rawText);
         button.textContent = copied ? '已复制' : '复制失败';
         clearTimeout(reset);
         reset = setTimeout(() => { button.textContent = '复制'; }, 1600);
       });
+
+      actions.append(button);
+      header.append(meta, actions);
+      pre.before(wrapper);
+      wrapper.append(header, pre);
     });
   }
 
@@ -553,7 +677,7 @@
     initProgress();
     initToc();
     initTabs();
-    initCopyButtons();
+    initCodeBlocks();
     initLightbox();
     initMermaidActions();
     initChapterNav();
