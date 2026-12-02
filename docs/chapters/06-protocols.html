@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>第 06 章：交互协议栈——LLM Wire、MCP、ACP 与 RPC | Agent Harness 架构深潜</title>
   <script src="../assets/mermaid.min.js"></script>
-  <script src="../assets/app.js"></script>
-  <link rel="stylesheet" href="../assets/styles.css">
+  <script src="../assets/app.js?v=20261202"></script>
+  <link rel="stylesheet" href="../assets/styles.css?v=20261202">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到正文</a>
@@ -84,7 +84,7 @@
         <p>下行跨模型迁移、横向 MCP OAuth 刷新防重入、以及上行 RPC/App-Server/ACP 控制面时序图如下：</p>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
-    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="p-ai">Pi `transformMessages` &amp;amp; MCP</button>
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="p-ai">Pi <code>transformMessages</code> &amp;amp; MCP</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="p-codex">Codex App-Server 时序</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="p-dsh">DeepSeek ACP 交互流</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="p-claude">Claude MCP 与策略控制</button>
@@ -239,10 +239,10 @@
         <h2 id="protocol-snippets">四、协议片段与数据流对照</h2>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
-    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi-ai">Pi (`transform-messages.ts` &amp;amp; `naming.ts`)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (`app-server/message_processor.rs` &amp;amp; `in_process.rs`)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (`acp/src/index.ts` &amp;amp; `session.ts`)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude (`managed-mcp-hipaa.json` &amp;amp; `ch15-mcp.md`)</button>
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi-ai">Pi (<code>transform-messages.ts</code> &amp;amp; <code>naming.ts</code>)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (<code>app-server/message_processor.rs</code> &amp;amp; <code>in_process.rs</code>)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (<code>acp/src/index.ts</code> &amp;amp; <code>session.ts</code>)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude (<code>managed-mcp-hipaa.json</code> &amp;amp; <code>ch15-mcp.md</code>)</button>
   </div>
   <div class="code-tab-panel active" data-panel="pi-ai"><pre><code class="language-ts">// packages/ai/src/api/transform-messages.ts:31 (Anthropic 错误结果图片拆分)
 export function splitErrorToolResultImages(msg: ToolResultMessage): SplitErrorToolResult | undefined {

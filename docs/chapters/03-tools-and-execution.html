@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>第 03 章：工具系统、执行调度与 CodeMode</title>
   <script src="../assets/mermaid.min.js"></script>
-  <script src="../assets/app.js"></script>
-  <link rel="stylesheet" href="../assets/styles.css">
+  <script src="../assets/app.js?v=20261202"></script>
+  <link rel="stylesheet" href="../assets/styles.css?v=20261202">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到正文</a>
@@ -83,8 +83,8 @@
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
     <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="t-pi">Pi 工具调度与 CodeMode</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="t-codex">Codex `RwLock` 调度</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="t-dsh">DeepSeek `ToolStep` 管线</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="t-codex">Codex <code>RwLock</code> 调度</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="t-dsh">DeepSeek <code>ToolStep</code> 管线</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="t-claude">Claude 邻接安全分批</button>
   </div>
   <div class="code-tab-panel active" data-panel="t-pi"><div class="mermaid-card">
@@ -207,10 +207,10 @@
         <h2 id="tool-scheduling-code">四、四大系统工具架构核心片段对照</h2>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
-    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi">Pi (`agent-loop.ts`:518 &amp; `truncate.ts`)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (`parallel.rs`:343-358)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (`tools/src/step.ts`:15-46)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude (`ch07-concurrency.md`:25-41)</button>
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi">Pi (<code>agent-loop.ts</code>:518 &amp; <code>truncate.ts</code>)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (<code>parallel.rs</code>:343-358)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (<code>tools/src/step.ts</code>:15-46)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude (<code>ch07-concurrency.md</code>:25-41)</button>
   </div>
   <div class="code-tab-panel active" data-panel="pi"><pre><code class="language-ts">// packages/agent/src/agent-loop.ts:518-533 (整批判定并发或串行)
 async function executeToolCalls(

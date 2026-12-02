@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>第 02 章：Agent Loop 与控制流状态机</title>
   <script src="../assets/mermaid.min.js"></script>
-  <script src="../assets/app.js"></script>
-  <link rel="stylesheet" href="../assets/styles.css">
+  <script src="../assets/app.js?v=20261202"></script>
+  <link rel="stylesheet" href="../assets/styles.css?v=20261202">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到正文</a>
@@ -88,10 +88,10 @@
         <p>尽管宏观上都是「采样 → 调度工具 → 回填继续」，四套系统在<strong>队列调度点、流式抢跑时机与中断修复路径</strong>上各有精巧设计。点击下方标签切换查看各系统的精确控制流：</p>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
-    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="m-pi">Pi `runLoop` 流程</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="m-codex">Codex `RegularTask` 流程</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="m-dsh">DeepSeek `ReactLoopAgent`</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="m-claude">Claude Code `query()`</button>
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="m-pi">Pi <code>runLoop</code> 流程</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="m-codex">Codex <code>RegularTask</code> 流程</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="m-dsh">DeepSeek <code>ReactLoopAgent</code></button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="m-claude">Claude Code <code>query()</code></button>
   </div>
   <div class="code-tab-panel active" data-panel="m-pi"><div class="mermaid-card">
   <div class="mermaid-header">
@@ -239,10 +239,10 @@
         <h2 id="state-transition-code">四、四大系统 Agent Loop 状态转移源码对比</h2>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
-    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi">Pi (`agent-loop.ts`:184-260)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (`turn.rs`:229-299)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (`agent.ts`:285-352)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude Code (Official `CHANGELOG` + Reconstructed `query`)</button>
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi">Pi (<code>agent-loop.ts</code>:184-260)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (<code>turn.rs</code>:229-299)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (<code>agent.ts</code>:285-352)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude Code (Official <code>CHANGELOG</code> + Reconstructed <code>query</code>)</button>
   </div>
   <div class="code-tab-panel active" data-panel="pi"><pre><code class="language-ts">// packages/agent/src/agent-loop.ts:184-236 (双循环 + Steering/FollowUp + prepareNextTurn)
 let pendingMessages: AgentMessage[] = (await config.getSteeringMessages?.()) || [];

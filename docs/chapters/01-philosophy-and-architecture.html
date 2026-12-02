@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>第 01 章：设计哲学与总体架构——Agent = Model + Harness</title>
   <script src="../assets/mermaid.min.js"></script>
-  <script src="../assets/app.js"></script>
-  <link rel="stylesheet" href="../assets/styles.css">
+  <script src="../assets/app.js?v=20261202"></script>
+  <link rel="stylesheet" href="../assets/styles.css?v=20261202">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到正文</a>
@@ -80,10 +80,10 @@
         <p>全局四象限图展示了设计哲学差异，下面通过四张独立架构图，把 <strong>Pi</strong>、<strong>OpenAI Codex</strong>、<strong>DeepSeek Harness</strong> 与 <strong>Claude Code</strong> 各自的包分层、进程边界、控制流模块与安全边界彻底摊开：</p>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
-    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi">Pi (`sdk.ts` + `agent.ts`)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (`session/mod.rs` + `orchestrator.rs`)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (`agent-loop/src/index.ts`)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude Code (`claude-code.d.ts` 官方 Mod 契约)</button>
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi">Pi (<code>sdk.ts</code> + <code>agent.ts</code>)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (<code>session/mod.rs</code> + <code>orchestrator.rs</code>)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (<code>agent-loop/src/index.ts</code>)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude Code (<code>claude-code.d.ts</code> 官方 Mod 契约)</button>
   </div>
   <div class="code-tab-panel active" data-panel="pi"><pre><code class="language-ts">// packages/coding-agent/src/core/sdk.ts (真实装配入口摘录)
 export async function createAgentSession(options: CreateAgentSessionOptions = {}): Promise&lt;CreateAgentSessionResult&gt; {
@@ -286,10 +286,10 @@ export type EngineEventOf = {
         <h2 id="source-entry-points">四、代码级入口与结构对照</h2>
         <div class="code-tabs" data-tabs>
           <div class="code-tab-list" role="tablist">
-            <button type="button" class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi">Pi (`sdk.ts` / `agent.ts`)</button>
-            <button type="button" class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (`mod.rs` / `turn.rs`)</button>
-            <button type="button" class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (`boot` / `AgentLoop`)</button>
-            <button type="button" class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude Code (`mods` / `query`)</button>
+            <button type="button" class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi">Pi (<code>sdk.ts</code> / <code>agent.ts</code>)</button>
+            <button type="button" class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (<code>mod.rs</code> / <code>turn.rs</code>)</button>
+            <button type="button" class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (<code>boot</code> / <code>AgentLoop</code>)</button>
+            <button type="button" class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude Code (<code>mods</code> / <code>query</code>)</button>
           </div>
           <div class="code-tab-panel active" data-panel="pi"><pre><code class="language-ts">// packages/coding-agent/src/core/settings-manager.ts &amp; sdk.ts
 export const DEFAULT_TOOL_NAMES = ["read", "bash", "edit", "write"];

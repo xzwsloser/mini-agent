@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>第 09 章：终端渲染、可观测性与评测闭环</title>
   <script src="../assets/mermaid.min.js"></script>
-  <script src="../assets/app.js"></script>
-  <link rel="stylesheet" href="../assets/styles.css">
+  <script src="../assets/app.js?v=20261202"></script>
+  <link rel="stylesheet" href="../assets/styles.css?v=20261202">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到正文</a>
@@ -182,10 +182,10 @@
         <h2 id="source-and-metrics">四、关键源码与指标定义对照</h2>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
-    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="tui">Pi TUI (`tui-main-screen.ts`:269-308)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="telemetry">Telemetry (`ai/telemetry.ts`:64 &amp;amp; `metrics.ts`)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="evals">Evals (`packages/evals/src/plan.ts` &amp;amp; `report.ts`)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude-ui">Claude UI (`CHANGELOG.md`:8052, 9945)</button>
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="tui">Pi TUI (<code>tui-main-screen.ts</code>:269-308)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="telemetry">Telemetry (<code>ai/telemetry.ts</code>:64 &amp;amp; <code>metrics.ts</code>)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="evals">Evals (<code>packages/evals/src/plan.ts</code> &amp;amp; <code>report.ts</code>)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude-ui">Claude UI (<code>CHANGELOG.md</code>:8052, 9945)</button>
   </div>
   <div class="code-tab-panel active" data-panel="tui"><pre><code class="language-ts">// packages/tui/src/tui-main-screen.ts:269-308 (保留模式行级渲染与同步输出)
 let newLines = this.resolveFakeCursors(

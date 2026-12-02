@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>第 11 章：实战教程——从零搭建简易 Coding Agent</title>
   <script src="../assets/mermaid.min.js"></script>
-  <script src="../assets/app.js"></script>
-  <link rel="stylesheet" href="../assets/styles.css">
+  <script src="../assets/app.js?v=20261202"></script>
+  <link rel="stylesheet" href="../assets/styles.css?v=20261202">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到正文</a>
@@ -217,14 +217,14 @@
         <p>以下标签页直接内嵌了 <a href="https://github.com/xzwsloser/mini-agent" target="_blank" rel="noopener noreferrer">mini-agent/</a> 中全部 7 个源文件与测试套件的完整源码（使用 Node 原生 Erasable TypeScript 语法，无需 <code>tsc</code> 即可直接运行）：</p>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
-    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="types">1. `src/types.ts`</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="session">2. `src/session.ts`</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="tools">3. `src/tools.ts`</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="skills">4. `src/skills.ts`</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="llm">5. `src/llm.ts`</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="loop">6. `src/loop.ts`</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="cli">7. `src/cli.ts`</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="test">8. `test/mini-agent.test.ts`</button>
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="types">1. <code>src/types.ts</code></button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="session">2. <code>src/session.ts</code></button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="tools">3. <code>src/tools.ts</code></button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="skills">4. <code>src/skills.ts</code></button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="llm">5. <code>src/llm.ts</code></button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="loop">6. <code>src/loop.ts</code></button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="cli">7. <code>src/cli.ts</code></button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="test">8. <code>test/mini-agent.test.ts</code></button>
   </div>
   <div class="code-tab-panel active" data-panel="types"><pre><code class="language-ts">/**
  * Core tagged-union contracts separating internal Agent/Session state from wire LLM messages.

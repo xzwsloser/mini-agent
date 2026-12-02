@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>第 04 章：上下文工程、记忆系统与树状会话 | Agent Harness 架构深潜</title>
   <script src="../assets/mermaid.min.js"></script>
-  <script src="../assets/app.js"></script>
-  <link rel="stylesheet" href="../assets/styles.css">
+  <script src="../assets/app.js?v=20261202"></script>
+  <link rel="stylesheet" href="../assets/styles.css?v=20261202">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到正文</a>
@@ -84,7 +84,7 @@
   <div class="code-tab-list" role="tablist">
     <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="m4-pi">Pi 树状 JSONL 投影</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="m4-codex">Codex Rollout 与后台记忆</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="m4-dsh">DeepSeek `Session` 与 Pruner</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="m4-dsh">DeepSeek <code>Session</code> 与 Pruner</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="m4-claude">Claude 5 级上下文缩减</button>
   </div>
   <div class="code-tab-panel active" data-panel="m4-pi"><div class="mermaid-card">
@@ -210,10 +210,10 @@
         <h2 id="context-mechanisms">四、四大系统上下文与记忆机制对照</h2>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
-    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi">Pi (`session-manager.ts`:546 &amp; `cache-warming.ts`)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (`agents_md.rs`:201 &amp; `rollout`)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (`session/src/index.ts`:778 &amp; `Pruner`)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude (`CHANGELOG.md` &amp; `ch05`/`ch11`)</button>
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi">Pi (<code>session-manager.ts</code>:546 &amp; <code>cache-warming.ts</code>)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (<code>agents_md.rs</code>:201 &amp; <code>rollout</code>)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (<code>session/src/index.ts</code>:778 &amp; <code>Pruner</code>)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude (<code>CHANGELOG.md</code> &amp; <code>ch05</code>/<code>ch11</code>)</button>
   </div>
   <div class="code-tab-panel active" data-panel="pi"><pre><code class="language-ts">// packages/coding-agent/src/core/session-manager.ts:546-575 (非破坏性投影)
 export function buildSessionProjection(

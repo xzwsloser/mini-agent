@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>第 08 章：多 Agent 协作、子代理与持久化执行</title>
   <script src="../assets/mermaid.min.js"></script>
-  <script src="../assets/app.js"></script>
-  <link rel="stylesheet" href="../assets/styles.css">
+  <script src="../assets/app.js?v=20261202"></script>
+  <link rel="stylesheet" href="../assets/styles.css?v=20261202">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到正文</a>
@@ -87,7 +87,7 @@
         <p>下面四张图揭示「如何避免子代理互相踩踏」以及「崩溃重启后如何不重放有副作用的工具」：</p>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
-    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="d-pi">Pi `pi-durable` 状态机</button>
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="d-pi">Pi <code>pi-durable</code> 状态机</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="d-codex">Codex 线程与 Worktree</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="d-claude">Claude Subagent 上下文</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="d-dsh">DeepSeek SuperAgent</button>
@@ -212,10 +212,10 @@
         <h2 id="multi-agent-code-comparison">四、多 Agent 与持久化核心实现对照</h2>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
-    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi-durable">Pi (`scheduler.ts`:483-523)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (`agent/control/spawn.rs` &amp;amp; `worktree`)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude (`CHANGELOG.md` &amp;amp; `ch08-sub-agents.md`)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (`subagent-acp/src/index.ts`:80)</button>
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi-durable">Pi (<code>scheduler.ts</code>:483-523)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (<code>agent/control/spawn.rs</code> &amp;amp; <code>worktree</code>)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude (<code>CHANGELOG.md</code> &amp;amp; <code>ch08-sub-agents.md</code>)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (<code>subagent-acp/src/index.ts</code>:80)</button>
   </div>
   <div class="code-tab-panel active" data-panel="pi-durable"><pre><code class="language-ts">// packages/durable/src/harness/scheduler.ts:483-522 (崩溃恢复扫描核心逻辑)
 await this.#session.commitWith(async (tx) =&gt; {

@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>第 07 章：安全模型、沙箱隔离与权限边界</title>
   <script src="../assets/mermaid.min.js"></script>
-  <script src="../assets/app.js"></script>
-  <link rel="stylesheet" href="../assets/styles.css">
+  <script src="../assets/app.js?v=20261202"></script>
+  <link rel="stylesheet" href="../assets/styles.css?v=20261202">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到正文</a>
@@ -229,10 +229,10 @@
         <h2 id="security-code-comparison">四、四大系统安全实现关键代码对比</h2>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
-    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="codex">Codex (`orchestrator.rs`:150-190)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude (`settings-bash-sandbox.json` &amp;amp; `settings-strict.json`)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="pi">Pi (`project-trust.ts`:48-97)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (`sandbox-local/src/index.ts`:343)</button>
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="codex">Codex (<code>orchestrator.rs</code>:150-190)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude (<code>settings-bash-sandbox.json</code> &amp;amp; <code>settings-strict.json</code>)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="pi">Pi (<code>project-trust.ts</code>:48-97)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (<code>sandbox-local/src/index.ts</code>:343)</button>
   </div>
   <div class="code-tab-panel active" data-panel="codex"><pre><code class="language-rust">// codex-rs/core/src/tools/orchestrator.rs:150-186 (授权与物理强制解耦)
 let permissions = if executor_managed_process_sandbox {

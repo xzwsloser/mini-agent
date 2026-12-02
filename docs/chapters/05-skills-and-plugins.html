@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>第 05 章：Skills 渐进式披露与插件化架构 | Agent Harness 架构深潜</title>
   <script src="../assets/mermaid.min.js"></script>
-  <script src="../assets/app.js"></script>
-  <link rel="stylesheet" href="../assets/styles.css">
+  <script src="../assets/app.js?v=20261202"></script>
+  <link rel="stylesheet" href="../assets/styles.css?v=20261202">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到正文</a>
@@ -82,9 +82,9 @@
         <p>对比 Skills 渐进式加载路径以及四大框架如何管理扩展的加载、拦截与清理：</p>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
-    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="e-pi">Pi `jiti` 扩展与 Skills</button>
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="e-pi">Pi <code>jiti</code> 扩展与 Skills</button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="e-dsh">DeepSeek Cordis 可逆插件</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="e-claude">Claude Hooks 与 `context: fork`</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="e-claude">Claude Hooks 与 <code>context: fork</code></button>
     <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="e-codex">Codex 静态不可变注册表</button>
   </div>
   <div class="code-tab-panel active" data-panel="e-pi"><div class="mermaid-card">
@@ -208,10 +208,10 @@
         <h2 id="extension-mechanisms">四、四大系统扩展机制对比</h2>
         <div class="code-tabs" data-tabs>
   <div class="code-tab-list" role="tablist">
-    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi">Pi (`skills.ts`:277 &amp; `runner.ts`)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (`cordis/src/fiber.ts`:446-470)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude (`bash_command_validator_example.py`:56-80)</button>
-    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (`ext/skills/src/extension.rs`:307)</button>
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi">Pi (<code>skills.ts</code>:277 &amp; <code>runner.ts</code>)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (<code>cordis/src/fiber.ts</code>:446-470)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude (<code>bash_command_validator_example.py</code>:56-80)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (<code>ext/skills/src/extension.rs</code>:307)</button>
   </div>
   <div class="code-tab-panel active" data-panel="pi"><pre><code class="language-ts">// packages/coding-agent/src/core/skills.ts:277-325 (启动只解析 Frontmatter)
 function loadSkillFromFile(filePath: string, source: string) {
