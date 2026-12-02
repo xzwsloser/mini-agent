@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>第 09 章：终端渲染、可观测性与评测闭环</title>
+  <script src="../assets/mermaid.min.js"></script>
+  <script src="../assets/app.js"></script>
+  <link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">跳到正文</a>
+  <div class="reading-progress" aria-hidden="true"></div>
+  <header class="mobile-header">
+    <button class="sidebar-toggle" id="sidebar-toggle" type="button" aria-label="打开章节目录" aria-controls="sidebar" aria-expanded="false">☰</button>
+    <a class="mobile-title" href="../index.html">Agent Harness 架构深潜</a>
+    <div class="theme-mobile-slot"></div>
+  </header>
+
+  <div class="page-shell">
+    <div class="sidebar-backdrop" hidden aria-hidden="true"></div>
+    <aside class="sidebar" id="sidebar" aria-labelledby="sidebar-title">
+      <button class="sidebar-close" type="button" aria-label="关闭章节目录">×</button>
+      <header class="sidebar-brand">
+        <a class="brand-title" id="sidebar-title" href="../index.html">Agent Harness 架构深潜</a>
+        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code</span>
+      </header>
+      <div class="sidebar-tools">
+        <input id="sidebar-filter" type="search" placeholder="搜索章节" aria-label="搜索章节" aria-controls="chapter-list" autocomplete="off">
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="深色主题" aria-pressed="false" title="切换到深色主题">☀</button>
+      </div>
+      <nav aria-label="全书章节">
+                <ol id="chapter-list">
+          <li><a class="nav-link" href="../index.html"><span class="nav-number" aria-hidden="true">—</span><span>导读与全景</span></a></li>
+          <li><a class="nav-link" href="./01-philosophy-and-architecture.html"><span class="nav-number">01</span><span>设计哲学与总体架构</span></a></li>
+          <li><a class="nav-link" href="./02-agent-loop.html"><span class="nav-number">02</span><span>Agent Loop 与控制流状态机</span></a></li>
+          <li><a class="nav-link" href="./03-tools-and-execution.html"><span class="nav-number">03</span><span>工具系统、执行调度与 CodeMode</span></a></li>
+          <li><a class="nav-link" href="./04-context-memory-sessions.html"><span class="nav-number">04</span><span>上下文工程、记忆系统与树状会话</span></a></li>
+          <li><a class="nav-link" href="./05-skills-and-plugins.html"><span class="nav-number">05</span><span>Skills 渐进式披露与插件化架构</span></a></li>
+          <li><a class="nav-link" href="./06-protocols.html"><span class="nav-number">06</span><span>交互协议栈：LLM Wire、MCP、ACP 与 RPC</span></a></li>
+          <li><a class="nav-link" href="./07-security-and-sandboxing.html"><span class="nav-number">07</span><span>安全模型、沙箱隔离与权限边界</span></a></li>
+          <li><a class="nav-link" href="./08-multi-agent-and-durability.html"><span class="nav-number">08</span><span>多 Agent 协作、子代理与持久化执行</span></a></li>
+          <li><a class="nav-link active" href="./09-tui-telemetry-evals.html" aria-current="page"><span class="nav-number">09</span><span>终端渲染、可观测性与评测闭环</span></a></li>
+          <li><a class="nav-link" href="./10-engineering-playbook.html"><span class="nav-number">10</span><span>生产级 Agent Harness 工程手册</span></a></li>
+          <li><a class="nav-link" href="./11-build-your-own-coding-agent.html"><span class="nav-number">11</span><span>实战：从零搭建 Coding Agent</span></a></li>
+        </ol>
+        <p class="sidebar-empty" role="status" hidden>没有匹配的章节</p>
+      </nav>
+      <a class="sidebar-repo-link" href="https://github.com/xzwsloser/mini-agent" target="_blank" rel="noopener noreferrer">↗ GitHub 源码 &amp; mini-agent</a>
+    </aside>
+
+    <main class="content-wrap" id="main-content" tabindex="-1">
+      <article class="main-article">
+        <header class="article-header">
+          <p class="article-meta"><span class="chapter-badge">CHAPTER 09</span><span class="reading-meta">全书 11 章</span></p>
+          <h1>第 09 章：终端渲染、可观测性与评测闭环</h1>
+        </header>
+        <h2 id="engineering-thesis">一、核心命题：工程化的最后一块拼图——「不撕裂的交互面」「可度量的成本账单」与「防退化的评测闭环」</h2>
+        <aside class="callout callout-insight">
+          <div class="callout-body">
+            <p><strong>结论先行</strong>：一个 Coding Agent 的核心 Loop 和工具链路搭完，只完成了系统工程的 60%。在高频流式输出下，糟糕的 TUI 渲染会让终端闪烁卡死并吞掉 CPU；缺乏精细的缓存与 Token 归因遥测，你会完全不知道为什么某次 Prompt 改版让账单翻倍；而没有可确定性复现的 Eval Harness，所有「我觉得这个新工具/新提示词更好用」都是玄学。<strong>优秀的终端差分渲染、结构化遥测账本以及对照评测闭环，共同决定了 Harness 能否持续迭代而不退化。</strong></p>
+          </div>
+        </aside>
+        <figure class="diagram-figure">
+          <div class="diagram-frame">
+            <img src="../assets/images/09-observability-and-eval-loop.svg" alt="差分终端渲染、遥测与评测反馈闭环图" data-zoomable loading="lazy" />
+            <span class="diagram-zoom-hint">点击放大架构图</span>
+          </div>
+          <figcaption><strong>图 09 导读</strong>：从左到右构成一条完整的工程反馈闭环：(1) 保留模式行级差分 TUI（Pi）或缓冲单元格差分 TUI（Claude Ink+Yoga）以零撕裂呈现流式输出；(2) <code>pi-telemetry</code> 追踪 TTFT、Cache Hit 与每工具/每模型账单；(3) <code>packages/evals</code> 在隔离容器或 Faux Provider 中做盲测对照与 <code>pass@k</code> / <code>pass^k</code> 评估；(4) 量化验证后再合入主干 Harness。</figcaption>
+        </figure>
+        <hr />
+        <h2 id="engineering-feedback-loop">二、设计思想演化：从「暴力重绘终端 + 肉眼 Vibe Check」到「可量化工程闭环」</h2>
+        <ol type="1">
+          <li><strong>为什么终端在流式 Token 下容易闪烁和卡顿？</strong> 大模型流式输出常以每秒数十次 <code>text_delta</code> 推送。如果每次收到几个字符就把整棵组件树重新布局、重算换行、清空屏幕再全部写回 stdout，终端不仅会剧烈闪烁（Tearing），更会因为频繁解析 Markdown 与 ANSI 转义吃满单核 CPU。</li>
+          <li><strong>为什么 Agent Evals 远难于传统 LLM Evals？</strong> Anthropic 在《Demystifying Evals for AI Agents》中确立了核心评测词汇表：区分 <strong>Task（用例）</strong> 与 <strong>Trial（单次随机运行）</strong>，同时审计 <strong>Transcript（完整工具调用轨迹）</strong> 与 <strong>Outcome（最终环境真实状态，如测试是否真的跑通）</strong>；并且必须区分 <strong>Capability Evals（爬坡能力测试）</strong> 与 <strong>Regression Evals（防退化回归，必须逼近 100%）</strong>，同时用 <strong><code>pass@k</code></strong>（<var>k</var> 次至少成功 1 次）和 <strong><code>pass^k</code></strong>（<var>k</var> 次稳定全部成功）衡量非确定性系统的可靠性边界。</li>
+        </ol>
+        <hr />
+        <h2 id="per-system-obs-flows">渲染管线、遥测账本与隔离评测闭环（Mermaid）</h2>
+        <p>从高速流式终端绘制到可量化的 A/B 评测，工程闭环的三段核心工作流如下：</p>
+        <div class="code-tabs" data-tabs>
+  <div class="code-tab-list" role="tablist">
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="o-tui">Pi 差分 TUI 渲染流</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="o-tel">Telemetry 成本与缓存守卫</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="o-eval">Evals 配对盲测对照流</button>
+  </div>
+  <div class="code-tab-panel active" data-panel="o-tui"><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">Pi 16ms 帧合并 + 行级 Diff + 同步输出序列</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart LR
+  Stream[&quot;高频 message_update (text_delta)&quot;] --&gt; Comp[&quot;就地更新保留模式 Assistant 组件&quot;]
+  Comp --&gt; Coal[&quot;TuiBase.requestRender() 16ms 帧合并&quot;]
+  Coal --&gt; Cache[&quot;Markdown/Text 按 (text, width) 命中行缓存&quot;]
+  Cache --&gt; Diff[&quot;TuiMainScreen.doRender() 对比 previousLines&quot;]
+  Diff --&gt; Sync[&quot;写入 CSI ? 2026 h ... 变更行 ... CSI ? 2026 l&quot;]
+  Sync --&gt; Term([&quot;终端原子无撕裂呈现&quot;])</pre>
+  </div>
+</div></div>
+  <div class="code-tab-panel" data-panel="o-tel" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">pi-telemetry 四元 Token 归因与单测 Cost Guard</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart TD
+  Req[&quot;observeModelRequest() 启动 pi.ai.request Span&quot;] --&gt; First[&quot;记录首块 TTFT 与延迟直方图&quot;]
+  First --&gt; Tok[&quot;拆分 4 类 Token: input / output / cache-read / cache-write&quot;]
+  Tok --&gt; Cost[&quot;calculateCost() / applyOpenRouterReportedCost()&quot;]
+  Cost --&gt; SLI[&quot;计算命中率: cacheRead / (input + cacheWrite + cacheRead)&quot;]
+  Tok -. &quot;单元测试注入&quot; .-&gt; InMem[&quot;InMemoryTelemetryContext 断言零退化/零多余调用&quot;]</pre>
+  </div>
+</div></div>
+  <div class="code-tab-panel" data-panel="o-eval" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">packages/evals 隔离容器配对 A/B 评测流程</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart TD
+  Cases[&quot;待测 Case 集&quot;] --&gt; Plan[&quot;createTaskPlan() 展开 (case, model, arm, rep)&quot;]
+  Plan --&gt; Alt[&quot;按轮次交替 A/B 顺序消除限流时间偏差&quot;]
+  Alt --&gt; ArmA[&quot;全新隔离容器: Control (without_docs)&quot;]
+  Alt --&gt; ArmB[&quot;全新隔离容器: Treatment (with_docs)&quot;]
+  ArmA --&gt; Collect[&quot;采集 Transcript + JSONL + Prompt Hash + Cache&quot;]
+  ArmB --&gt; Collect
+  Collect --&gt; Judge{&quot;任一对照臂 Blocked?&quot;}
+  Judge -- &quot;Yes&quot; --&gt; Withhold[&quot;拒绝输出误导性总榜结论&quot;]
+  Judge -- &quot;No&quot; --&gt; Lift[&quot;summarizeEvalObservations() 计算配对净提升&quot;]</pre>
+  </div>
+</div></div>
+</div>
+        <h2 id="infrastructure-source">三、三大工程基础设施源码解剖</h2>
+        <h3 id="terminal-rendering">1. 终端渲染引擎：<code>pi-tui</code> 保留模式行级差分 vs Claude <code>Ink + Pure-TS Yoga</code></h3>
+        <p>在 <code>pi_code</code> 与 <code>claude-code</code> 中，我们观察到了两条截然不同的 TUI 演进路线：</p>
+        <ul>
+          <li><strong>Pi <code>pi-tui</code> 保留模式差分渲染（<a href="https://github.com/earendil-works/pi/blob/main/packages/tui/src/tui.ts#L1152" target="_blank" rel="noopener noreferrer">tui.ts</a> &amp; <a href="https://github.com/earendil-works/pi/blob/main/packages/tui/src/tui-main-screen.ts#L250" target="_blank" rel="noopener noreferrer">tui-main-screen.ts</a>）</strong>：
+            <ul>
+              <li>每个组件（如 <code>Text</code>、<code>Markdown</code>、<code>ScrollView</code>）是长驻内存的<strong>保留模式实例（Retained Instance）</strong>，并按 <code>(text, width)</code> 缓存自身渲染出的行数组。</li>
+              <li>当 <code>interactive-mode.ts</code> 收到 <code>message_update</code> 流式块时，它直接就地更新那一个助手消息组件并调用 <code>TuiBase.requestRender()</code>——调度器自动将高频请求<strong>合并（Coalesce）到至少 16 ms 一帧</strong>（约 60 FPS 上限）。</li>
+              <li>真正写终端时，<code>TuiMainScreen.doRender()</code> 将新渲染行与 <code>previousLines</code> 逐行对比，只定位第一个到最后一个发生变化的连续行区间（单行变化则精准移动光标清除重写该行），并用 <strong>Synchronized Output 转义序列（<code>CSI ? 2026 h</code> / <code>CSI ? 2026 l</code>）</strong> 包裹整帧输出，让支持同步输出的现代终端原子性地呈现整帧，彻底消除撕裂！</li>
+            </ul>
+          </li>
+          <li><strong>Claude Code 的 <code>Ink + Pure-TS Yoga</code> 演进（Official <code>CHANGELOG.md</code> + <code>book/ch13-terminal-ui.md</code>）</strong>：
+            <ul>
+              <li>Claude Code 构建在深度定制的 <strong>Ink（React for Terminal）</strong> 之上。重构研究记录了其渲染路径经过 React Reconciler <code>resetAfterCommit()</code> → Yoga 弹性盒计算 → 打包单元格缓冲（Packed Cells）前后帧 Diff → 输出 ANSI 补丁。</li>
+              <li>最具工程启示的证据来自官方 <a href="https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#L9945" target="_blank" rel="noopener noreferrer">CHANGELOG.md</a>：Anthropic 不仅打包了 Bun 运行时以压缩冷启动时间，还专门将原本依赖 WASM 的 <code>yoga-layout</code> <strong>彻底重写替换为纯 TypeScript 实现</strong>，以消除 WASM 初始化开销与跨边界成本。</li>
+            </ul>
+          </li>
+          <li><strong>架构对比</strong>：React/Ink 模型胜在用声明式 JSX 管理 200+ 复杂交互组件的状态流；而 Pi 的保留模式在持续追加超长流式对话时绕开了虚拟 DOM Reconciler 开销，且在主屏滚动历史中对增量追加、终端 Resize 与 Kitty 图像协议做了极致特化。</li>
+        </ul>
+        <h3 id="telemetry-and-cost">2. 遥测契约、成本守卫与缓存归因（<code>packages/telemetry</code> &amp; <code>pi-ai</code>）</h3>
+        <p>Pi 没有把某种特定的 SaaS 监控 SDK 焊死在内核中，而是在 <a href="https://github.com/earendil-works/pi/blob/main/packages/telemetry/src/index.ts#L95" target="_blank" rel="noopener noreferrer">packages/telemetry</a> 定义了一套与厂商无关的强类型契约：</p>
+        <ul>
+          <li><strong>可移植 Span 与测试守卫</strong>：<code>TelemetryContext.startSpan</code> 维护明确的父子层级、事件与跨进程传播上下文（<code>TelemetryPropagation</code>）。极其巧妙的是包内自带的 <strong><code>InMemoryTelemetryContext</code></strong>：在自动化单测中（例如 Chord v2 的性能规则），测试可直接通过内存遥测适配器断言「安静提交零分配、零冗余查询」，把可观测性变成了<strong>单元级性能回归门禁（Cost Guard）</strong>。</li>
+          <li><strong>模型经济账本（<a href="https://github.com/earendil-works/pi/blob/main/packages/ai/src/telemetry.ts#L64" target="_blank" rel="noopener noreferrer">ai/telemetry.ts</a> &amp; <a href="https://github.com/earendil-works/pi/blob/main/packages/ai/src/models.ts#L1289" target="_blank" rel="noopener noreferrer">models.ts</a>）</strong>：<code>observeModelRequest</code> 自动发射 <code>pi.ai.request</code> / <code>pi.ai.poll</code> Span，记录首块延迟（TTFT）直方图，并把 Token 拆分为四类严格计数器：<strong><code>input</code>、<code>output</code>、<code>cache-read</code>、<code>cache-write</code></strong>。<code>calculateCost</code> 按目录分级单价计算预估费用，若通过 OpenRouter 等代理且返回了真实账单金额，<code>applyOpenRouterReportedCost</code> 会用实付账单覆写估算值；而在 Durable 运行时中，还会单独把按模型、按工具的消耗持久化累积进 <code>UsageDoc</code>。</li>
+        </ul>
+        <h3 id="deterministic-evals">3. 确定性评测与盲测对照（<code>packages/evals</code> &amp; <code>test/suite/harness.ts</code>）</h3>
+        <p>Pi 源码库区分了<strong>两层评测体系</strong>：</p>
+        <ul>
+          <li><strong>零外部 API 确定性测试（<code>packages/coding-agent/test/suite/</code>）</strong>：利用 <code>harness.ts</code> + <strong>Faux Provider（伪造流式响应适配器）</strong>，在不消耗一分钱 API Token、无网络波动的情况下确定性回归测试 Agent Loop、Tool 并发、压缩与会话分支逻辑。</li>
+          <li><strong>真实端到端隔离对照评测（<a href="https://github.com/earendil-works/pi/blob/main/packages/evals/src/harness.ts#L338" target="_blank" rel="noopener noreferrer">packages/evals</a>）</strong>：
+            <ul>
+              <li>当需要真正衡量某项 Harness 改动（例如「把仓库文档与路由指令喂给 Agent 是否真的提升了成功率？」）时，<code>buildImages</code> 会从同一份代码构建 <code>without_docs</code> 与 <code>with_docs</code> 两个对照环境；</li>
+              <li><code>createTaskPlan</code>（<a href="https://github.com/earendil-works/pi/blob/main/packages/evals/src/plan.ts#L31" target="_blank" rel="noopener noreferrer">plan.ts</a>）将每个 Case 展开为 <code>(model, variant, repetition)</code> 元组，<strong>按重复轮次交替执行两臂顺序</strong>以消除时间/限流偏差，并且每一个 Arm 在全新容器中运行（<code>createPiCodingAgentHarness</code>）；</li>
+              <li>每个 Arm 收集完整事件轨迹、JSONL 会话文件、<strong>System Prompt 哈希（验证前缀是否如预期一致/变化）</strong>、Cache Token 与费用；</li>
+              <li><code>summarizeEvalObservations</code>（<a href="https://github.com/earendil-works/pi/blob/main/packages/evals/src/report.ts#L360" target="_blank" rel="noopener noreferrer">report.ts</a>）按 <code>(case, model, repetition)</code> 成对计算通过率差值（Paired Lift）——若任意对照臂因基础设施阻塞而失败，直接拒绝输出误导性的总榜结论（Withhold Headline）。</li>
+            </ul>
+          </li>
+        </ul>
+        <hr />
+        <h2 id="source-and-metrics">四、关键源码与指标定义对照</h2>
+        <div class="code-tabs" data-tabs>
+  <div class="code-tab-list" role="tablist">
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="tui">Pi TUI (`tui-main-screen.ts`:269-308)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="telemetry">Telemetry (`ai/telemetry.ts`:64 &amp;amp; `metrics.ts`)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="evals">Evals (`packages/evals/src/plan.ts` &amp;amp; `report.ts`)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude-ui">Claude UI (`CHANGELOG.md`:8052, 9945)</button>
+  </div>
+  <div class="code-tab-panel active" data-panel="tui"><pre><code class="language-ts">// packages/tui/src/tui-main-screen.ts:269-308 (保留模式行级渲染与同步输出)
+let newLines = this.resolveFakeCursors(
+  this.render(width).map((line) =&gt; line.replace(OSC133_ZONE_PREFIX, &quot;&quot;)),
+);
+if (this.hasOverlayEntries) newLines = this.compositeOverlays(newLines, width, height);
+newLines = this.applyLineResets(newLines);
+
+const fullRender = (clear: boolean): void =&gt; {
+  const output = new BoundedTerminalWriter((data) =&gt; this.terminal.write(data));
+  output.append(&quot;\x1b[?2026h&quot;); // Begin synchronized output (防止高频流式刷新撕裂)
+  if (clear) output.append(&quot;\x1b[2J\x1b[H\x1b[3J&quot;);
+  for (let i = 0; i &lt; newLines.length; i++) {
+    if (i &gt; 0) output.append(&quot;\r\n&quot;);
+    output.append(newLines[i]);
+  }
+  output.append(&quot;\x1b[?2026l&quot;); // End synchronized output
+  output.flush();
+};</code></pre></div>
+  <div class="code-tab-panel" data-panel="telemetry" hidden><pre><code class="language-ts">// packages/ai/src/telemetry.ts &amp; packages/telemetry/src/memory.ts
+// 1. observeModelRequest() 自动捕获 pi.ai.request 跨度、首包延迟与 4 类 Token 计数
+// 2. 必须把 cacheRead 与 cacheWrite 从普通 input 中拆出来监控，否则前缀失效静默翻倍账单
+// 3. InMemoryTelemetryContext 可直接作为自动化测试中的成本守卫 (Cost Guard)，
+//    通过断言 spans 与 metrics 验证某次重构没有偷偷多发一次 LLM 请求或重复序列化</code></pre></div>
+  <div class="code-tab-panel" data-panel="evals" hidden><pre><code class="language-ts">// packages/evals/src/plan.ts:31 &amp; report.ts:360 &amp; test/suite/harness.ts
+// 1. 单元测试层：使用 FauxProvider 伪造流式工具返回，在零网络、零费用下几百毫秒跑完回归
+// 2. 端到端对照层：createTaskPlan() 对 (case, model, variant, repetition) 交替臂序执行，
+//    每次在全新容器内运行真实 CLI 并记录 systemPromptHash 与 JSONL 轨迹
+// 3. summarizeEvalObservations() 发现任一对照臂基础设施失败 (blocked) 时，绝不产出虚假胜率</code></pre></div>
+  <div class="code-tab-panel" data-panel="claude-ui" hidden><pre><code class="language-text"># Official: refs/claude-code/CHANGELOG.md
+# - 打包 Bun 运行时优化启动冷延时 (CHANGELOG.md:8052)
+# - 将原本依赖 WASM 的 yoga-layout 彻底替换为纯 TypeScript 实现 (CHANGELOG.md:9945)
+#   消除了 WASM 初始化阻塞并减少了单元格缓冲前后帧 Diff 时的跨界开销</code></pre></div>
+</div>
+
+        <hr />
+        <h2 id="tradeoffs-and-antipatterns">五、系统工程权衡与反模式警示</h2>
+        <aside class="callout callout-insight">
+          <div class="callout-title">核心洞察：只看总 Input Token 而不拆解 <code>cache-read / cache-write</code> 等于盲人开车</div>
+          <div class="callout-body">
+            <p>在生产环境监控中，一个导致 KV-Cache 失效的 Bug（例如某次更新不小心在 System Prompt 顶部拼接了一个毫秒级时间戳）并不会报错，甚至平均端到端质量完全不变——但它会悄悄把你的 <code>cache-read</code> 命中率从 92% 打到 0%，让 TTFT 翻几倍、月账单暴增 5～10 倍。<strong>把 <code>cache-read / (input + cache-write + cache-read)</code> 作为核心告警 SLI</strong>，是 Harness 可观测性的第一准则。</p>
+          </div>
+        </aside>
+
+        <aside class="callout callout-antipattern">
+          <div class="callout-title">反模式警示：用真实在线 LLM 跑基础逻辑回归，或只测 <code>pass@1</code> 而不看对照配对与基础设施阻塞</div>
+          <div class="callout-body">
+            <ol type="1">
+              <li><strong>基础控制流测真模型</strong>：把网络超时重试、Tool 校验、JSONL 分支、截断恢复这类确定性逻辑绑在真实 LLM API 上跑测试，不仅慢且贵，还会因为模型随机性掩盖真正的工程 Bug——务必用 <code>Faux Provider</code> 在毫秒级完成状态机全覆盖；</li>
+              <li><strong>被基础设施噪音污染的评测榜单</strong>：A/B 测试中若实验组刚好撞上容器镜像拉取超时或上游限流，直接按 0 分算进平均值会彻底扭曲结论。<code>packages/evals</code> 的「配对对齐 + Blocked 拒发总榜」纪律值得直接复用。</li>
+            </ol>
+          </div>
+        </aside>
+
+        <section class="learner-box" aria-label="学习者视角总结">
+  <div class="learner-box-header">
+    <h3 class="learner-box-title">学习者视角：重点掌握、直接复用与初期取舍</h3>
+  </div>
+  <div class="learner-grid">
+    <div class="learner-col learner-col--core">
+      <h4>必须吃透的核心不变量</h4>
+      <ul><li><strong><code>FauxProvider</code> 是自建 Harness 的护身符</strong>：没有确定性伪造 LLM 流，你根本不敢重构核心 Loop、压缩或中断修复逻辑。</li><li><strong>永远监控 4 元 Token（含 <code>cacheRead</code> / <code>cacheWrite</code>）</strong>：它是检测前缀缓存有没有被无意破坏的唯一客观指标。</li></ul>
+    </div>
+    <div class="learner-col learner-col--reuse">
+      <h4>可直接搬进自建 Harness</h4>
+      <ul><li>直接把第 11 章里的 <code>FauxProvider</code> 思路写进你自己的项目——用 <code>node --test</code> 在 0.3 秒内覆盖全部边界条件。</li><li>CLI 流式输出只要打印文本增量或简洁工具卡片就足够干净，避免高频刷屏重绘。</li></ul>
+    </div>
+    <div class="learner-col learner-col--skip">
+      <h4>入门期可暂缓/跳过</h4>
+      <ul><li>初期 <strong>不要急于自己造一套完整的 <code>pi-tui</code> 终端差分引擎或 React/Ink 布局器</strong>；等核心 Loop 与工具链稳固后，再按需升级交互体验。</li></ul>
+    </div>
+  </div>
+</section>
+        <h3 id="checklist">本章要点 Checklist</h3>
+        <ul>
+          <li><strong>对流式 TUI 实施帧合并与同步输出</strong>：至少 16ms 节流合并 + 行级/单元格差分 + <code>CSI ? 2026 h/l</code> 同步转义。</li>
+          <li><strong>遥测账本必含四元 Token 与 Prompt Hash</strong>：一眼定位 Cache 击穿与哪一版提示词修改有关。</li>
+          <li><strong>分层评测</strong>：Faux Provider 跑状态机回归（快、确定性） + 隔离容器配对跑真实模型检验效果提升。</li>
+        </ul>
+
+        <nav class="chapter-nav" aria-label="相邻章节">
+          <a href="./08-multi-agent-and-durability.html" rel="prev">
+            <span class="chapter-nav-label">上一章</span>
+            <span class="chapter-nav-title">第 08 章：多 Agent 协作、子代理与持久化执行</span>
+          </a>
+          <a href="./10-engineering-playbook.html" rel="next">
+            <span class="chapter-nav-label">下一章</span>
+            <span class="chapter-nav-title">第 10 章：生产级 Agent Harness 工程手册</span>
+          </a>
+        </nav>
+      </article>
+    </main>
+
+    <aside class="toc-panel">
+      <nav aria-labelledby="toc-heading">
+        <p class="toc-heading" id="toc-heading">本页目录</p>
+        <ul class="toc-list" id="toc-list">
+        <li class="toc-level-2"><a href="#engineering-thesis">一、核心命题：工程化的最后一块拼图——「不撕裂的交互面」「可度量的成本账单」与「防退化的评测闭环」</a></li>
+        <li class="toc-level-2"><a href="#engineering-feedback-loop">二、设计思想演化：从「暴力重绘终端 + 肉眼 Vibe Check」到「可量化工程闭环」</a></li>
+        <li class="toc-level-2"><a href="#per-system-obs-flows">渲染管线、遥测账本与隔离评测闭环（Mermaid）</a></li>
+        <li class="toc-level-2"><a href="#infrastructure-source">三、三大工程基础设施源码解剖</a></li>
+        <li class="toc-level-3"><a href="#terminal-rendering">1. 终端渲染引擎：pi-tui 保留模式行级差分 vs Claude Ink + Pure-TS Yoga</a></li>
+        <li class="toc-level-3"><a href="#telemetry-and-cost">2. 遥测契约、成本守卫与缓存归因（packages/telemetry &amp;amp; pi-ai）</a></li>
+        <li class="toc-level-3"><a href="#deterministic-evals">3. 确定性评测与盲测对照（packages/evals &amp;amp; test/suite/harness.ts）</a></li>
+        <li class="toc-level-2"><a href="#source-and-metrics">四、关键源码与指标定义对照</a></li>
+        <li class="toc-level-2"><a href="#tradeoffs-and-antipatterns">五、系统工程权衡与反模式警示</a></li>
+        <li class="toc-level-3"><a href="#checklist">本章要点 Checklist</a></li>
+      </ul>
+      </nav>
+    </aside>
+  </div>
+</body>
+</html>

@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>第 01 章：设计哲学与总体架构——Agent = Model + Harness</title>
+  <script src="../assets/mermaid.min.js"></script>
+  <script src="../assets/app.js"></script>
+  <link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">跳到正文</a>
+  <div class="reading-progress" aria-hidden="true"></div>
+  <header class="mobile-header">
+    <button class="sidebar-toggle" id="sidebar-toggle" type="button" aria-label="打开章节目录" aria-controls="sidebar" aria-expanded="false">☰</button>
+    <a class="mobile-title" href="../index.html">Agent Harness 架构深潜</a>
+    <div class="theme-mobile-slot"></div>
+  </header>
+
+  <div class="page-shell">
+    <div class="sidebar-backdrop" hidden aria-hidden="true"></div>
+    <aside class="sidebar" id="sidebar" aria-labelledby="sidebar-title">
+      <button class="sidebar-close" type="button" aria-label="关闭章节目录">×</button>
+      <header class="sidebar-brand">
+        <a class="brand-title" id="sidebar-title" href="../index.html">Agent Harness 架构深潜</a>
+        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code</span>
+      </header>
+      <div class="sidebar-tools">
+        <input id="sidebar-filter" type="search" placeholder="搜索章节" aria-label="搜索章节" aria-controls="chapter-list" autocomplete="off">
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="深色主题" aria-pressed="false" title="切换到深色主题">☀</button>
+      </div>
+      <nav aria-label="全书章节">
+                <ol id="chapter-list">
+          <li><a class="nav-link" href="../index.html"><span class="nav-number" aria-hidden="true">—</span><span>导读与全景</span></a></li>
+          <li><a class="nav-link active" href="./01-philosophy-and-architecture.html" aria-current="page"><span class="nav-number">01</span><span>设计哲学与总体架构</span></a></li>
+          <li><a class="nav-link" href="./02-agent-loop.html"><span class="nav-number">02</span><span>Agent Loop 与控制流状态机</span></a></li>
+          <li><a class="nav-link" href="./03-tools-and-execution.html"><span class="nav-number">03</span><span>工具系统、执行调度与 CodeMode</span></a></li>
+          <li><a class="nav-link" href="./04-context-memory-sessions.html"><span class="nav-number">04</span><span>上下文工程、记忆系统与树状会话</span></a></li>
+          <li><a class="nav-link" href="./05-skills-and-plugins.html"><span class="nav-number">05</span><span>Skills 渐进式披露与插件化架构</span></a></li>
+          <li><a class="nav-link" href="./06-protocols.html"><span class="nav-number">06</span><span>交互协议栈：LLM Wire、MCP、ACP 与 RPC</span></a></li>
+          <li><a class="nav-link" href="./07-security-and-sandboxing.html"><span class="nav-number">07</span><span>安全模型、沙箱隔离与权限边界</span></a></li>
+          <li><a class="nav-link" href="./08-multi-agent-and-durability.html"><span class="nav-number">08</span><span>多 Agent 协作、子代理与持久化执行</span></a></li>
+          <li><a class="nav-link" href="./09-tui-telemetry-evals.html"><span class="nav-number">09</span><span>终端渲染、可观测性与评测闭环</span></a></li>
+          <li><a class="nav-link" href="./10-engineering-playbook.html"><span class="nav-number">10</span><span>生产级 Agent Harness 工程手册</span></a></li>
+          <li><a class="nav-link" href="./11-build-your-own-coding-agent.html"><span class="nav-number">11</span><span>实战：从零搭建 Coding Agent</span></a></li>
+        </ol>
+        <p class="sidebar-empty" role="status" hidden>没有匹配的章节</p>
+      </nav>
+      <a class="sidebar-repo-link" href="https://github.com/xzwsloser/mini-agent" target="_blank" rel="noopener noreferrer">↗ GitHub 源码 &amp; mini-agent</a>
+    </aside>
+
+    <main class="content-wrap" id="main-content" tabindex="-1">
+      <article class="main-article">
+        <header class="article-header">
+          <p class="article-meta"><span class="chapter-badge">CHAPTER 01</span><span class="reading-meta">全书 11 章</span></p>
+          <h1>第 01 章：设计哲学与总体架构——<code>Agent = Model + Harness</code></h1>
+        </header>
+        <h2 id="model-and-harness">一、核心命题：模型只是无状态的 CPU，Harness 才是操作系统</h2>
+        <aside class="callout callout-insight">
+          <div class="callout-title">结论先行：</div>
+          <div class="callout-body">
+            <p>在构建 Coding Agent 时，业界最大的认知误区是把能力边界归因于「模型够不够聪明」，从而陷入无止境的 Prompt 微调。从系统工程视角看，<strong>LLM 本质上是一颗无状态的随机性条件预测器（Stateless Stochastic Predictor）</strong>，没有持久内存、没有文件系统句柄、没有权限边界、也不理解并发与崩溃恢复。真正把这颗裸芯片变成可靠工程系统的，是包裹在它外部的 <strong>Harness（驾驭框架）</strong>——它承担了操作系统的全部职责：进程调度（Agent Loop）、系统调用（Tools）、虚拟内存与换页（Context Engineering &amp; Compaction）、设备驱动（Protocols）以及内核安全边界（Sandboxing）。</p>
+          </div>
+        </aside>
+        <p>在真实软件工程任务中，一个简单的 <code>while</code> 循环会在十轮以内暴露出结构性崩塌：</p>
+        <ul>
+          <li>每轮对话把完整历史、系统提示、工具声明重新喂给模型，输入/输出 Token 比常达 <strong>100:1</strong>，如果不围绕 KV-Cache 组织数据结构，推理延迟与费用将呈二次方膨胀；</li>
+          <li>模型一旦在同一批返回多个工具调用（例如同时读取两个文件并编辑第三个文件，或者并行执行测试与代码修改），缺乏并发安全与写锁隔离的 Harness 要么制造竞态破坏文件，要么白白浪费探索并行度；</li>
+          <li>当进程在 <code>tool_call</code> 执行半途崩溃或被 <code>Ctrl+C</code> 中断时，Session 中残缺的「有调用、无返回」消息对会导致后续所有 API 请求直接报错 400。</li>
+        </ul>
+        <p>面对同一组物理约束，Pi、OpenAI Codex、DeepSeek Harness (<code>dsh</code>) 与 Claude Code 走出了<strong>四条截然不同的架构哲学路线</strong>。理解这四条路线的分化点，就等于掌握了 Agent Harness 设计的全部设计空间（Design Space）。</p>
+        <figure class="diagram-figure">
+          <div class="diagram-frame">
+            <img src="../assets/images/01-four-harnesses-overview.png" alt="四大 Coding Agent Harness 架构全景图" data-zoomable loading="lazy" width="1376" height="768" decoding="async" />
+            <span class="diagram-zoom-hint">点击放大架构图</span>
+          </div>
+          <figcaption><strong>图 01 导读</strong>：以无状态 LLM Engine 为核心，四套系统分别把复杂度放在了不同层级——Pi 将核心收缩到 4 个工具与透明的 JSONL 树；Codex 将边界下沉到 Rust 原生异步引擎与操作系统内核沙箱；DeepSeek Harness 用 Cordis 微内核将自身彻底插件化；Claude Code 则把策略、Hook 与精细化工具全部收拢进重型控制面。</figcaption>
+        </figure>
+        <h2 id="per-system-architectures">四大系统完整单体架构图（逐一拆解）</h2>
+        <p>全局四象限图展示了设计哲学差异，下面通过四张独立架构图，把 <strong>Pi</strong>、<strong>OpenAI Codex</strong>、<strong>DeepSeek Harness</strong> 与 <strong>Claude Code</strong> 各自的包分层、进程边界、控制流模块与安全边界彻底摊开：</p>
+        <div class="code-tabs" data-tabs>
+  <div class="code-tab-list" role="tablist">
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi">Pi (`sdk.ts` + `agent.ts`)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (`session/mod.rs` + `orchestrator.rs`)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (`agent-loop/src/index.ts`)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude Code (`claude-code.d.ts` 官方 Mod 契约)</button>
+  </div>
+  <div class="code-tab-panel active" data-panel="pi"><pre><code class="language-ts">// packages/coding-agent/src/core/sdk.ts (真实装配入口摘录)
+export async function createAgentSession(options: CreateAgentSessionOptions = {}): Promise&lt;CreateAgentSessionResult&gt; {
+  const cwd = options.cwd ?? getSessionCwd();
+  const resourceLoader = options.resourceLoader ?? new DefaultResourceLoader({ cwd, agentDir, settingsManager });
+  const sessionManager = options.sessionManager ?? SessionManager.create(cwd);
+  // 1. 仅组装最小默认工具集 [&quot;read&quot;, &quot;bash&quot;, &quot;edit&quot;, &quot;write&quot;]，或由扩展增量覆盖
+  const tools = resolveActiveTools(options.tools ?? DEFAULT_TOOL_NAMES, cwd);
+  // 2. 注入与底层 API 解耦的 Agent 与 Session 运行时
+  const agent = new Agent({
+    initialState: { systemPrompt, model, thinkingLevel, tools },
+    convertToLlm: convertToLlm,
+    streamFn: options.streamFn ?? defaultStreamFn,
+  });
+  return { session: new AgentSession({ agent, sessionManager, resourceLoader, settingsManager }) };
+}</code></pre></div>
+  <div class="code-tab-panel" data-panel="codex" hidden><pre><code class="language-rust">// codex-rs/core/src/session/mod.rs:790 (非对称双通道分配)
+let (tx_sub, rx_sub) = async_channel::bounded(SUBMISSION_CHANNEL_CAPACITY); // 512 容量有界背压
+let (tx_event, rx_event) = async_channel::unbounded(); // 无界事件流，防止慢速 UI 卡死核心引擎
+
+// codex-rs/core/src/tools/orchestrator.rs:150 (权限与沙箱边界解耦)
+let permissions = if executor_managed_process_sandbox {
+    permission_profile.clone()
+} else {
+    environment.permission_profile_with_workspace_roots()
+};
+let requirement = tool.exec_approval_requirement(req).unwrap_or_else(|| {
+    default_exec_approval_requirement(approval_policy, &amp;permissions.file_system_sandbox_policy())
+});</code></pre></div>
+  <div class="code-tab-panel" data-panel="dsh" hidden><pre><code class="language-ts">// packages/core/agent-loop/src/index.ts:289 (连 AgentLoop 自身都是 Cordis 服务插件)
+export class AgentLoop extends Service implements AgentFactory {
+  static inject = [&#x27;agents&#x27;, &#x27;sessions&#x27;, &#x27;llm&#x27;, &#x27;tools&#x27;, &#x27;systemPrompt&#x27;, &#x27;sessionProjections&#x27;]
+
+  protected async [Service.init](): Promise&lt;void&gt; {
+    const ctx = this.runtime.ctx
+    const ownership = this.ownership
+    // 所有副作用注册进 Fiber，插件卸载或热更新时按严格逆序自动回收
+    ctx.effect(() =&gt; () =&gt; ownership.dispose(), &#x27;agentLoop.transactions()&#x27;)
+    this.modelProjectionHandle = await ctx.sessionProjections.register(modelSelectionProjectionDefinition)
+    this.inboxProjectionHandle = await ctx.sessionProjections.register(inboxProjectionDefinition)
+    ctx.effect(() =&gt; ctx.agents.setFactory(this), &#x27;agentLoop.setFactory()&#x27;)
+  }
+}</code></pre></div>
+  <div class="code-tab-panel" data-panel="claude" hidden><pre><code class="language-ts">// Official: refs/claude-code/mods/types/claude-code.d.ts:5656-5705
+export type EngineEventOf = {
+  // 1. 工具调用外层洋葱中间件：可 { deny: reason } 或 { result } 短路
+  &#x27;tool.call&#x27;: ToolCallInput;
+  // 2. 纯权限判定链（不执行工具）：汇总 rules、mode 与 PreToolUse 裁决
+  // 重要工程备注：守卫若未捕获异常则会跳过继续放行，因此必须 .catch(() =&gt; ({ decision: &quot;deny&quot; }))
+  &#x27;tool.check&#x27;: ToolCheckInput;
+  // 3. Auto 模式分类器裁决拦截点
+  &#x27;tool.judge&#x27;: ToolJudgeInput;
+  // 4. 实际执行拦截点
+  &#x27;tool.run&#x27;: ToolRunInput;
+};</code></pre></div>
+</div>
+        <h3>四大系统启动与单轮请求主干流程图（Mermaid）</h3>
+        <div class="code-tabs" data-tabs>
+  <div class="code-tab-list" role="tablist">
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="flow-pi">Pi 启动与请求流</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="flow-codex">Codex 启动与请求流</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="flow-dsh">DeepSeek 启动与组合流</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="flow-claude">Claude Code 启动与请求流</button>
+  </div>
+  <div class="code-tab-panel active" data-panel="flow-pi"><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">Pi createAgentSession() -&gt; AgentSession -&gt; runLoop()</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart LR
+  CLI[&quot;main.ts / SDK&quot;] --&gt; Trust{&quot;resolveProjectTrusted?&quot;}
+  Trust -- &quot;No&quot; --&gt; SafeLoad[&quot;Skip .pi extensions/MCP&quot;]
+  Trust -- &quot;Yes&quot; --&gt; ResLoad[&quot;DefaultResourceLoader.reload()&quot;]
+  SafeLoad --&gt; Create[&quot;createAgentSession()&quot;]
+  ResLoad --&gt; Create
+  Create --&gt; Session[&quot;AgentSession + SessionManager (JSONL)&quot;]
+  Session --&gt; Prep[&quot;prepareRequest(): projection + routing&quot;]
+  Prep --&gt; Loop[&quot;runLoop(): transformContext -&gt; convertToLlm&quot;]
+  Loop --&gt; Wire[&quot;pi-ai streamFn() -&gt; Provider API&quot;]
+  Wire --&gt; Tools[&quot;executeToolCalls() -&gt; Session append&quot;]</pre>
+  </div>
+</div></div>
+  <div class="code-tab-panel" data-panel="flow-codex" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">Codex Client -&gt; App-Server -&gt; Core -&gt; Executor</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart LR
+  Client[&quot;TUI / Exec / IDE&quot;] -- &quot;ClientRequest (JSON-RPC)&quot; --&gt; AppSrv[&quot;app-server Thread/TurnProcessor&quot;]
+  AppSrv -- &quot;SubmissionOp (cap=512)&quot; --&gt; Core[&quot;codex-rs/core submission_loop&quot;]
+  Core --&gt; Task[&quot;RegularTask::run_turn()&quot;]
+  Task --&gt; Compact[&quot;run_pre_sampling_compact()&quot;]
+  Compact --&gt; LLM[&quot;Responses WebSocket / SSE fallback&quot;]
+  LLM -- &quot;OutputItemDone&quot; --&gt; Runtime[&quot;ToolCallRuntime (RwLock)&quot;]
+  Runtime --&gt; Orch[&quot;ToolOrchestrator::run()&quot;]
+  Orch --&gt; OS[&quot;Seatbelt / bwrap+seccomp / WinToken&quot;]</pre>
+  </div>
+</div></div>
+  <div class="code-tab-panel" data-panel="flow-dsh" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">DeepSeek app-boot -&gt; Cordis Fiber -&gt; ReactLoopAgent</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart LR
+  Boot[&quot;runProfile() / boot()&quot;] --&gt; Layers[&quot;Bundles -&gt; Profile -&gt; Home -&gt; --patch&quot;]
+  Layers --&gt; Loader[&quot;Cordis Loader mount &amp; audit&quot;]
+  Loader --&gt; Fibers[&quot;Fiber._refresh() resolve static inject&quot;]
+  Fibers --&gt; Effects[&quot;Fiber.effect() mounts Loop, LLM, Tools&quot;]
+  Effects --&gt; Loop[&quot;ReactLoopAgent.turn() -&gt; preStep()&quot;]
+  Loop --&gt; Step[&quot;ToolStep.capture() + Session.commit()&quot;]
+  Step --&gt; Pipe[&quot;ToolExecutionPipeline -&gt; LocalSandboxProvider&quot;]</pre>
+  </div>
+</div></div>
+  <div class="code-tab-panel" data-panel="flow-claude" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">Claude Code Bootstrap -&gt; query() -&gt; Hooks &amp; Tools</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart LR
+  Boot[&quot;cli.tsx -&gt; init() -&gt; setup()&quot;] --&gt; Pool[&quot;assembleToolPool() + defer_loading&quot;]
+  Pool --&gt; Query[&quot;query() async generator&quot;]
+  Query --&gt; Compact[&quot;Budget -&gt; Snip -&gt; Microcompact&quot;]
+  Compact --&gt; Model[&quot;callModel() + withRetry()&quot;]
+  Model -- &quot;Streaming tool_use&quot; --&gt; StreamExec[&quot;StreamingToolExecutor&quot;]
+  StreamExec --&gt; Gate[&quot;PreToolUse Hook + Permission Rules&quot;]
+  Gate --&gt; Run[&quot;Parallel Read Batch | Serial Write/Bash&quot;]</pre>
+  </div>
+</div></div>
+</div>
+        <hr />
+        <h2 id="harness-engineering">二、设计思想演化：从 Prompt 包装器到 Harness Engineering</h2>
+        <p>Anthropic 在《Building Effective Agents》中明确划出一条分界线：<strong>Workflow（预定义代码路径编排 LLM）与 Agent（LLM 自主驱动循环与工具使用）是两类本质不同的系统</strong>，并指出最稳健的 Agent 往往建立在极简可组合原语之上，而非沉重的抽象框架。此后 Manus 在《Context Engineering for AI Agents》中进一步把焦点从「如何写 Prompt」推向「如何管理有限、带注意力衰减且对前缀字节极其敏感的上下文流」。</p>
+        <p>而 Coding Agent 的特殊性在于：<strong>它操作的是具备持久状态与不可逆副作用的本地环境（代码库、Git、进程树、外部网络）</strong>。Mario Zechner 在阐述 Pi 的诞生动机时一针见血：主流商业 Coding Agent 往往演变成了「塞满 80% 用不到功能的飞船」——隐藏的 System Prompt 注入、黑盒式的上下文篡改、动辄数十个互相重叠的工具定义，不仅剥夺了工程师对确定性的掌控，更频繁破坏前缀缓存。</p>
+        <p>由此，当前工程界演化出衡量一个 Harness 设计的<strong>四大本质张力</strong>：</p>
+        <ol type="1">
+          <li><strong>核心极简性 vs 开箱即用专精化</strong>（Minimal Kernel vs Batteries-Included）</li>
+          <li><strong>进程内灵活扩展 vs 跨进程强契约解耦</strong>（In-Process Extensibility vs App-Server Isolation）</li>
+          <li><strong>动态按需组合 vs 静态可预测前缀</strong>（Dynamic Composition vs Cache Prefix Stability）</li>
+          <li><strong>应用层策略授权 vs 操作系统物理隔离</strong>（Application Approval vs OS Enforcement）</li>
+        </ol>
+        <hr />
+        <h2 id="four-harness-architectures">三、四大系统总体架构与源码解剖</h2>
+        <h3 id="pi-architecture">1. Pi：激进极简主义与严谨的 Monorepo 分层</h3>
+        <p>Pi 的核心信条是 <strong>「Less is More，核心只保留无法再简化的正交原语」</strong>。翻开 <code>pi_code</code> 的包结构，可以看到一条极其克制的单向依赖链：</p>
+        <ul>
+          <li><strong>基础契约层（<code>packages/ai</code> + <code>packages/schema</code>）</strong>：<code>pi-ai</code> 负责把各家 LLM API 归一化为统一的流式消息与工具声明边界（<code>Model&lt;TApi&gt;</code>、<code>normalizeContext</code>、<code>AssistantMessageEventStream</code>），不感知上层循环。</li>
+          <li><strong>循环引擎层（<code>packages/agent</code>）</strong>：仅包含 6 个核心源码文件，通过 <code>agentLoop</code> / <code>runAgentLoop</code>（<a href="https://github.com/earendil-works/pi/blob/main/packages/agent/src/agent-loop.ts#L111" target="_blank" rel="noopener noreferrer">agent-loop.ts</a>）与有状态包装器 <code>Agent</code>（<a href="https://github.com/earendil-works/pi/blob/main/packages/agent/src/agent.ts#L446" target="_blank" rel="noopener noreferrer">agent.ts</a>）驱动单轮流式响应、工具分派与双队列调度。它通过注入的 <code>StreamFn</code> 与底层模型彻底解耦。</li>
+          <li><strong>产品装配层（<code>packages/coding-agent</code>）</strong>：由 <code>createAgentSession</code>（<a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/sdk.ts#L403" target="_blank" rel="noopener noreferrer">sdk.ts</a>）将模型运行时、树状 JSONL <code>SessionManager</code>、<code>DEFAULT_TOOL_NAMES</code>（<code>["read", "bash", "edit", "write"]</code>）、<code>DefaultResourceLoader</code> 与 <code>ExtensionRunner</code> 装配成 <code>AgentSession</code>，再由 TUI、Print、JSON、RPC 四种模式共享同一内核。</li>
+          <li><strong>平台演进层（<code>packages/durable</code>、<code>codemode</code>、<code>chord</code>）</strong>：Pi 并没有把耐久性（Crash Recovery）或分布式能力硬塞进 CLI 核心，而是独立演化出 <code>pi-durable</code>（基于 Intent Commit 与 Checkpoints 的持久化运行时）与 <code>chord</code>（跨进程对象与热重载插件运行时）支撑 <code>p2</code>/<code>p3</code>/<code>p4</code> 上层应用。</li>
+        </ul>
+        <aside class="callout callout-insight">
+          <div class="callout-title">架构洞察：</div>
+          <div class="callout-body">
+            <p>Pi 的默认内置工具只有 4 个（<code>read</code>、<code>bash</code>、<code>edit</code>、<code>write</code>），且开箱不包含内置子代理（Subagent）和内置 Plan Mode——并非能力不足，而是刻意将「工作流意见」推迟到用户或团队通过 TS 扩展（<code>ExtensionFactory</code>）按需装配。</p>
+          </div>
+        </aside>
+        <h3 id="codex-architecture">2. OpenAI Codex (<code>codex-rs</code>)：强类型 Rust 引擎与三层硬边界</h3>
+        <p>OpenAI Codex 将核心从早期 TypeScript 全面重写为 Rust 工作区（<code>codex-rs/Cargo.toml</code>），其总体架构围绕<strong>三条不可逾越的进程与协议边界</strong>展开：</p>
+        <ol type="1">
+          <li><strong>Client ↔ App-Server 边界</strong>：无论是本地 TUI（<code>tui/src/app_server_connection.rs</code>）、无头 CLI <code>exec</code>（<code>exec/src/lib.rs</code>）还是桌面端与 IDE 插件，均通过统一的强类型协议（<code>ClientRequest</code> / <code>ServerNotification</code>，支持 stdio、Unix socket、WebSocket 与进程内直连 <code>in_process::start</code>）与 <code>app-server</code> 交互，围绕 <code>Thread</code> → <code>Turn</code> → <code>ThreadItem</code> 三级模型同步增量状态。</li>
+          <li><strong>Core 会话引擎（<code>codex-rs/core</code>）</strong>：每个会话拥有一对非对称队列——<strong>有界提交队列（<code>Submission</code> 通道容量 512）</strong>与<strong>无界事件队列（<code>Event</code>）</strong>（<code>core/src/session/mod.rs:790</code>），由 <code>submission_loop</code> 驱动 <code>RegularTask::run_turns</code> 与 <code>run_turn()</code> 完成上下文构造、Responses API WebSocket/SSE 采样、重试及断点续传。</li>
+          <li><strong>Core ↔ Executor 执行宿主边界</strong>：所有进程拉起与沙箱约束由 <code>exec-server-protocol</code> 与 <code>SandboxManager</code>（<code>sandboxing/src/manager.rs</code>）接管，根据宿主机 OS 翻译为 macOS Seatbelt（<code>/usr/bin/sandbox-exec</code> + SBPL）、Linux <code>bubblewrap</code> + <code>seccomp</code>/Landlock 或 Windows Restricted Token / MXC。</li>
+        </ol>
+        <h3 id="deepseek-architecture">3. DeepSeek Harness (<code>dsh</code>)：Cordis 插件微内核（Everything is a Plugin）</h3>
+        <p>如果说 Pi 是「小核 + 扩展」，Codex 是「重核 + 多端」，那么 DeepSeek Harness 则激进地消灭了传统意义上的特权内核：<strong>连 Agent Loop 本身都是一个可热拔插的插件</strong>。</p>
+        <ul>
+          <li><strong>时空组合微内核（<code>vendor/cordis</code>）</strong>：
+            <ul>
+              <li><strong>空间组合（Spatial Composition）</strong>：通过 <code>Context</code> 代理树、<code>ReflectService.provide()</code> 与 <code>Context.isolate(name, label?)</code> 隔离不同 Agent 实例可见的服务域（Realm），再配合 <code>packages/core/scope</code> 形成 Agent 作用域链。</li>
+              <li><strong>时间组合与可逆副作用（Temporal Composition &amp; Reversible Effects）</strong>：每个插件通过 <code>static inject</code> 声明依赖，由 Cordis <code>Fiber._refresh()</code> 计算激活代次（Epoch）。插件在 <code>Fiber.effect()</code> 中注册的一切（事件监听器、Tool、LLM Adapter，乃至 <code>AgentLoop</code> 自身通过 <code>ctx.agents.setFactory(this)</code> 挂载工厂）都会记录清理器；插件卸载或配置热更新时，<code>_unload()</code> 先等待下游依赖 Fiber 退出，再按<strong>逆序自动回收全部副作用</strong>。</li>
+            </ul>
+          </li>
+          <li><strong>声明式装配模型（Bundles + Profiles + Patches）</strong>：<code>dsh</code> 通过 <code>package.json</code> 中的 <code>dsh.bundle.patch</code> 定义功能包（如 <code>dsh-base</code>、<code>dsh-web-app</code>、<code>dsh-acp-app</code>、<code>dsh-headless</code>、<code>dsh-sdk-app</code>），在 <code>$DSH_HOME/profiles/&lt;name&gt;</code> 堆叠 Bundle，再依次叠加 Profile 级、Home 级 <code>cordis.patch.yml</code> 与 CLI <code>--patch</code>，无需分叉源码即可派生出 Web、Headless、ACP 或极简 SDK 形态。</li>
+          <li><strong>双连续性分离</strong>：Cordis 管「活体能力生命周期」，Append-only <code>Session</code> 日志管「历史事实连续性」，二者解耦确保插件热替换不会撕裂会话历史重建。</li>
+        </ul>
+        <h3 id="claude-code-architecture">4. Claude Code：全栈重型控制面与策略前置</h3>
+        <p>根据官方仓库（<code>anthropics/claude-code</code> 的 <code>mods/types/claude-code.d.ts</code>、<code>examples/settings/</code>、<code>CHANGELOG.md</code>）与社区逆向架构研究（<code>claude-code-from-source</code>）的交叉印证，Claude Code 代表了<strong>「把复杂工程经验内化为默认控制面」</strong>的路线：</p>
+        <ul>
+          <li><strong>流式协同核心</strong>：重构分析显示其以异步生成器 <code>query()</code> 为中心串联上下文压缩、API 重试、流式块解析与 <code>StreamingToolExecutor</code> 边收边执行调度；官方 <code>mods</code> 类型契约则印证了围绕 <code>engine.create</code>、<code>tool.call</code>、<code>tool.check</code>、<code>tool.judge</code>、<code>tool.run</code> 与 <code>session.compact</code> 的多层显式拦截面。</li>
+          <li><strong>高专精工具目录 + 延迟按需发现</strong>：内置 40+ 个窄语义工具（<code>Read</code>、<code>Edit</code>、<code>Write</code>、<code>Grep</code>、<code>Glob</code>、<code>Bash</code>、<code>Agent</code> 等），通过精细 Schema 降低模型误操作概率，同时用 <code>ToolSearch</code>（<code>defer_loading</code>）避免初始工具列表撑爆上下文并破坏前缀缓存。</li>
+          <li><strong>全生命周期控制面</strong>：通过多层级 <code>CLAUDE.md</code>、<code>MEMORY.md</code> 自动记忆、多阶段压缩管道（含 <code>microcompact</code>）、<code>PreToolUse</code>/<code>PostToolUse</code>/<code>Stop</code> Hooks 与细粒度权限模式把安全与可靠性尽量前置到 Harness 内部拦截。</li>
+        </ul>
+        <hr />
+        <h2 id="source-entry-points">四、代码级入口与结构对照</h2>
+        <div class="code-tabs" data-tabs>
+          <div class="code-tab-list" role="tablist">
+            <button type="button" class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi">Pi (`sdk.ts` / `agent.ts`)</button>
+            <button type="button" class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (`mod.rs` / `turn.rs`)</button>
+            <button type="button" class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (`boot` / `AgentLoop`)</button>
+            <button type="button" class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude Code (`mods` / `query`)</button>
+          </div>
+          <div class="code-tab-panel active" data-panel="pi"><pre><code class="language-ts">// packages/coding-agent/src/core/settings-manager.ts &amp; sdk.ts
+export const DEFAULT_TOOL_NAMES = ["read", "bash", "edit", "write"];
+
+// 分层装配：pi-ai (Wire/Transcript) -&gt; pi-agent-core (AgentLoop) -&gt; coding-agent (Session/UI)
+// AgentContext.messages -&gt; transformContext -&gt; convertToLlm -&gt; normalizeContext -&gt; streamFn</code></pre></div>
+          <div class="code-tab-panel" data-panel="codex"><pre><code class="language-rust">// codex-rs/core/src/session/mod.rs &amp; app-server/src/lib.rs
+// 1. App-Server: 统一承载 stdio / unix-socket / WebSocket / in_process 客户端协议 (Thread -&gt; Turn -&gt; Item)
+// 2. Core Session: 有界 Submission 队列 (capacity = 512) + 无界 Event 队列
+// 3. ToolOrchestrator::run() 协调 AskForApproval 策略授权与 SandboxManager OS 隔离</code></pre></div>
+          <div class="code-tab-panel" data-panel="dsh"><pre><code class="language-ts">// packages/core/agent-loop/src/index.ts &amp; packages/boot/app-boot/src/index.ts
+export class AgentLoop extends Service implements AgentFactory {
+  static inject = ["agents", "session", "tools", "llm", "systemPrompt", ...];
+  // 作为可逆 Effect 注册自己：卸载时 Cordis Fiber._unload() 自动回滚
+  // ctx.agents.setFactory(this)
+}</code></pre></div>
+          <div class="code-tab-panel" data-panel="claude"><pre><code class="language-ts">// Official contract: mods/types/claude-code.d.ts
+// 显式工具生命周期拦截面：tool.call -&gt; tool.check -&gt; tool.judge -&gt; tool.run
+// Reconstruction (query.ts): 异步生成器 query() + StreamingToolExecutor + 多级 compact 管道</code></pre></div>
+        </div>
+        <hr />
+        <h2 id="architecture-tradeoffs">五、系统工程对比与本质权衡</h2>
+        <div class="table-wrap" role="region" aria-labelledby="architecture-tradeoffs" tabindex="0">
+          <table class="comparison-table" aria-labelledby="architecture-tradeoffs">
+            <thead>
+              <tr>
+                <th scope="col">维度</th>
+                <th scope="col">Pi</th>
+                <th scope="col">OpenAI Codex</th>
+                <th scope="col">DeepSeek Harness</th>
+                <th scope="col">Claude Code</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row"><strong>核心复杂度落点</strong></th>
+                <td>集中在清晰的<strong>会话树投影与扩展钩子</strong>，默认路径极薄</td>
+                <td>集中在 <strong>Rust 状态机、跨平台沙箱适配与 App-Server 同步协议</strong></td>
+                <td>集中在 <strong>Cordis 依赖图解析、Patch 叠加顺序与热重载一致性</strong></td>
+                <td>集中在 <strong>工具权限矩阵、流式并发屏障与多级上下文压缩</strong></td>
+              </tr>
+              <tr>
+                <th scope="row"><strong>可理解性与黑盒风险</strong></th>
+                <td>极低黑盒风险：Prompt 构造与 JSONL 历史完全透明</td>
+                <td>中等：协议清晰，但多端投影（<code>ThreadHistoryBuilder</code>）与 OS 沙箱规则复杂</td>
+                <td>中高：单看单个插件很清晰，但最终行为取决于全量 Profile + Patch + Listener 顺序</td>
+                <td>商业闭源核心体量大，高度依赖内置策略与 Feature Flag 配合</td>
+              </tr>
+              <tr>
+                <th scope="row"><strong>二次定制成本</strong></th>
+                <td>极低：写一个导出 <code>(pi: ExtensionAPI) =&gt; void</code> 的 TS 模块即可</td>
+                <td>高：需在 Rust crate 中实现 <code>ExtensionRegistry</code> 或走外置 MCP / App-Server</td>
+                <td>低至中：通过 YAML Patch 替换任意服务节点（如换掉整套 <code>AgentLoop</code> 或 <code>ToolsRegistry</code>）</td>
+                <td>中：通过标准化 <code>Hooks</code>、<code>.claude-plugin</code> 与 <code>mods</code> 介入，无需改内核</td>
+              </tr>
+              <tr>
+                <th scope="row"><strong>主要工程隐患</strong></th>
+                <td>默认无进程内沙箱与强权限弹窗，错误配置极易产生宿主越权；整轮工具串行退化偏保守</td>
+                <td>客户端/服务端事件积压与多端状态同步成本高；Windows/Linux/macOS 沙箱语义很难 100% 等价</td>
+                <td>启动期依赖解析隐式化（可选 Bundle 被跳过仍可能静默启动）；热重载时旧调用排空边界复杂</td>
+                <td>工具数膨胀导致策略交互测试矩阵呈指数上升，缓存前缀极易受工具增删影响</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <aside class="callout callout-insight">
+          <div class="callout-title">本质判断：没有「银弹架构」，只有「复杂度守恒」</div>
+          <div class="callout-body">
+            <p>构建 Coding Agent 时，总复杂度不会凭空消失，只会在<strong>模型侧、Harness 内核、插件生态、以及操作系统边界</strong>之间转移。Pi 选择把复杂度推给上层扩展与外部容器（换来极致透明的内核）；Codex 把复杂度锁进 Rust 与 OS 原生沙箱（换来多端复用与企业级安全底线）；DeepSeek Harness 把复杂度抽象进 Cordis 组合图（换来产品形态的无分叉衍生）；Claude Code 则由官方团队亲自兜底全部控制面复杂度（换来开箱即用的高上限）。</p>
+          </div>
+        </aside>
+        <hr />
+        <h2 id="checklist">六、本章要点 Checklist</h2>
+        <ul>
+          <li><strong>不要把模型能力当作系统稳定性保障</strong>：重试、截断、前缀缓存、中断清理、权限底线全属于 Harness 职责。</li>
+          <li><strong>先确定特权核边界，再加功能</strong>：决定哪些组件拥有宿主机进程权限，哪些可以被插件或外部沙箱隔离。</li>
+          <li><strong>区分「控制流（Loop）」「能力提供者（Tools/LLM）」与「持久事实（Session Log）」</strong>：三者一旦耦合死，后续很难同时支持多端 UI（TUI/Web/IDE）与崩溃恢复。</li>
+        </ul>
+
+        <section class="learner-box" aria-label="学习者视角总结">
+  <div class="learner-box-header">
+    <h3 class="learner-box-title">学习者视角：重点掌握、直接复用与初期取舍</h3>
+  </div>
+  <div class="learner-grid">
+    <div class="learner-col learner-col--core">
+      <h4>必须吃透的核心不变量</h4>
+      <ul><li>理解 <code>Agent = Model + Harness</code>：大模型只提供推理能力，状态机、缓存稳定性、并发锁、异常恢复与物理隔离全部属于 Harness 职责。</li><li>分清「特权核（Kernel）」与「扩展面（Extensions）」：哪些代码运行在宿主进程、哪些走外部协议/沙箱。</li></ul>
+    </div>
+    <div class="learner-col learner-col--reuse">
+      <h4>可直接搬进自建 Harness</h4>
+      <ul><li>直接采用 <strong>Pi 的单向依赖分层</strong>：将 LLM 适配层（<code>pi-ai</code>）、循环引擎（<code>agent-loop</code>）和产品会话（<code>session</code>）拆成独立模块，方便单元测试与多端复用。</li><li>默认工具保持正交精简（4～6 个），不要在第一版就堆几十个互相重叠的工具。</li></ul>
+    </div>
+    <div class="learner-col learner-col--skip">
+      <h4>入门期可暂缓/跳过</h4>
+      <ul><li>第一版自建 Harness <strong>不要急着上 Cordis 级热重载微内核或跨进程 Rust App-Server</strong>，单进程清晰的 TypeScript/Python 架构足以跑通 90% 场景。</li></ul>
+    </div>
+  </div>
+</section>
+        <nav class="chapter-nav" aria-label="相邻章节">
+          <a href="../index.html" rel="prev">
+            <span class="chapter-nav-label">上一章</span>
+            <span class="chapter-nav-title">导读与全景地图</span>
+          </a>
+          <a href="./02-agent-loop.html" rel="next">
+            <span class="chapter-nav-label">下一章</span>
+            <span class="chapter-nav-title">第 02 章：Agent Loop 与控制流状态机</span>
+          </a>
+        </nav>
+      </article>
+    </main>
+
+    <aside class="toc-panel">
+      <nav aria-labelledby="toc-heading">
+        <p class="toc-heading" id="toc-heading">本页目录</p>
+        <ul class="toc-list" id="toc-list">
+        <li class="toc-level-2"><a href="#model-and-harness">一、核心命题：模型只是无状态的 CPU，Harness 才是操作系统</a></li>
+        <li class="toc-level-2"><a href="#per-system-architectures">四大系统完整单体架构图（逐一拆解）</a></li>
+        <li class="toc-level-2"><a href="#harness-engineering">二、设计思想演化：从 Prompt 包装器到 Harness Engineering</a></li>
+        <li class="toc-level-2"><a href="#four-harness-architectures">三、四大系统总体架构与源码解剖</a></li>
+        <li class="toc-level-3"><a href="#pi-architecture">1. Pi：激进极简主义与严谨的 Monorepo 分层</a></li>
+        <li class="toc-level-3"><a href="#codex-architecture">2. OpenAI Codex (codex-rs)：强类型 Rust 引擎与三层硬边界</a></li>
+        <li class="toc-level-3"><a href="#deepseek-architecture">3. DeepSeek Harness (dsh)：Cordis 插件微内核（Everything is a Plugin）</a></li>
+        <li class="toc-level-3"><a href="#claude-code-architecture">4. Claude Code：全栈重型控制面与策略前置</a></li>
+        <li class="toc-level-2"><a href="#source-entry-points">四、代码级入口与结构对照</a></li>
+        <li class="toc-level-2"><a href="#architecture-tradeoffs">五、系统工程对比与本质权衡</a></li>
+        <li class="toc-level-2"><a href="#checklist">六、本章要点 Checklist</a></li>
+      </ul>
+      </nav>
+    </aside>
+  </div>
+</body>
+</html>

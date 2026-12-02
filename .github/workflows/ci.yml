@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  test-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Run mini-agent unit tests
+        run: node --test test/mini-agent.test.ts
+
+      - name: Check CLI TypeScript syntax (Node strip-only)
+        run: node --check src/cli.ts
+
+      - name: Check docs frontend script syntax
+        run: node --check docs/assets/app.js
+
+      - name: Verify handbook HTML, links, assets, and Mermaid diagrams
+        run: node scripts/verify-docs.mjs

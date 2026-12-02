@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>第 07 章：安全模型、沙箱隔离与权限边界</title>
+  <script src="../assets/mermaid.min.js"></script>
+  <script src="../assets/app.js"></script>
+  <link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">跳到正文</a>
+  <div class="reading-progress" aria-hidden="true"></div>
+  <header class="mobile-header">
+    <button class="sidebar-toggle" id="sidebar-toggle" type="button" aria-label="打开章节目录" aria-controls="sidebar" aria-expanded="false">☰</button>
+    <a class="mobile-title" href="../index.html">Agent Harness 架构深潜</a>
+    <div class="theme-mobile-slot"></div>
+  </header>
+
+  <div class="page-shell">
+    <div class="sidebar-backdrop" hidden aria-hidden="true"></div>
+    <aside class="sidebar" id="sidebar" aria-labelledby="sidebar-title">
+      <button class="sidebar-close" type="button" aria-label="关闭章节目录">×</button>
+      <header class="sidebar-brand">
+        <a class="brand-title" id="sidebar-title" href="../index.html">Agent Harness 架构深潜</a>
+        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code</span>
+      </header>
+      <div class="sidebar-tools">
+        <input id="sidebar-filter" type="search" placeholder="搜索章节" aria-label="搜索章节" aria-controls="chapter-list" autocomplete="off">
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="深色主题" aria-pressed="false" title="切换到深色主题">☀</button>
+      </div>
+      <nav aria-label="全书章节">
+                <ol id="chapter-list">
+          <li><a class="nav-link" href="../index.html"><span class="nav-number" aria-hidden="true">—</span><span>导读与全景</span></a></li>
+          <li><a class="nav-link" href="./01-philosophy-and-architecture.html"><span class="nav-number">01</span><span>设计哲学与总体架构</span></a></li>
+          <li><a class="nav-link" href="./02-agent-loop.html"><span class="nav-number">02</span><span>Agent Loop 与控制流状态机</span></a></li>
+          <li><a class="nav-link" href="./03-tools-and-execution.html"><span class="nav-number">03</span><span>工具系统、执行调度与 CodeMode</span></a></li>
+          <li><a class="nav-link" href="./04-context-memory-sessions.html"><span class="nav-number">04</span><span>上下文工程、记忆系统与树状会话</span></a></li>
+          <li><a class="nav-link" href="./05-skills-and-plugins.html"><span class="nav-number">05</span><span>Skills 渐进式披露与插件化架构</span></a></li>
+          <li><a class="nav-link" href="./06-protocols.html"><span class="nav-number">06</span><span>交互协议栈：LLM Wire、MCP、ACP 与 RPC</span></a></li>
+          <li><a class="nav-link active" href="./07-security-and-sandboxing.html" aria-current="page"><span class="nav-number">07</span><span>安全模型、沙箱隔离与权限边界</span></a></li>
+          <li><a class="nav-link" href="./08-multi-agent-and-durability.html"><span class="nav-number">08</span><span>多 Agent 协作、子代理与持久化执行</span></a></li>
+          <li><a class="nav-link" href="./09-tui-telemetry-evals.html"><span class="nav-number">09</span><span>终端渲染、可观测性与评测闭环</span></a></li>
+          <li><a class="nav-link" href="./10-engineering-playbook.html"><span class="nav-number">10</span><span>生产级 Agent Harness 工程手册</span></a></li>
+          <li><a class="nav-link" href="./11-build-your-own-coding-agent.html"><span class="nav-number">11</span><span>实战：从零搭建 Coding Agent</span></a></li>
+        </ol>
+        <p class="sidebar-empty" role="status" hidden>没有匹配的章节</p>
+      </nav>
+      <a class="sidebar-repo-link" href="https://github.com/xzwsloser/mini-agent" target="_blank" rel="noopener noreferrer">↗ GitHub 源码 &amp; mini-agent</a>
+    </aside>
+
+    <main class="content-wrap" id="main-content" tabindex="-1">
+      <article class="main-article">
+        <header class="article-header">
+          <p class="article-meta"><span class="chapter-badge">CHAPTER 07</span><span class="reading-meta">全书 11 章</span></p>
+          <h1>第 07 章：安全模型、沙箱隔离与权限边界</h1>
+        </header>
+        <h2 id="authorization-and-enforcement">一、核心命题：「弹窗询问用户」不是安全边界，「内核物理隔离」才是</h2>
+        <aside class="callout callout-insight">
+          <div class="callout-title"><strong>结论先行</strong>：</div>
+          <div class="callout-body">
+            <p>安全是所有 Agent 架构中最容易产生虚假安全感（Security Theater）的领域。如果一个 Agent 仅在应用层对 <code>rm -rf</code> 或 <code>.env</code> 路径做正则拦截并弹窗询问用户，却把 <code>bash</code> 子进程直接跑在未隔离的宿主机用户权限下，模型只需执行一段编码过的脚本、间接调用子进程或利用未列入黑名单的 CLI 工具，就能瞬间穿透一切应用层规则。真正严谨的工程模型（以 OpenAI Codex 为标杆）必须把安全拆解为<strong>两条正交轴</strong>：</p>
+            <ul>
+              <li><strong>授权轴（Authorization / Escalation）</strong>：<strong>「谁有资格批准这次意图，以及什么时候必须问人？」</strong>（Policy Rules / Hooks / User Approval）；</li>
+              <li><strong>执行强制轴（Enforcement / Sandboxing）</strong>：<strong>「即便代码已经获准运行，操作系统内核物理上允许它碰哪些文件、进程与网络？」</strong>（Seatbelt / Landlock + Seccomp + Bubblewrap / Micro-VM）。</li>
+            </ul>
+          </div>
+        </aside>
+        <figure class="diagram-figure">
+          <div class="diagram-frame">
+            <img src="../assets/images/07-security-sandbox-axes.svg" alt="安全模型：授权策略与操作系统物理沙箱正交双轴图" data-zoomable loading="lazy" />
+            <span class="diagram-zoom-hint">点击放大架构图</span>
+          </div>
+          <figcaption><strong>图 07 导读</strong>：对比三大系统的安全哲学——(A) Codex 把「审批升级策略（<code>AskForApproval</code> + <code>ExecPolicy</code>）」与「OS 沙箱边界（<code>PermissionProfile</code>）」彻底正交解耦；(B) Claude Code 以多层权限模式 + <code>PreToolUse</code> Hooks + Bash AST 检查构建细粒度规则网，但沙箱明确仅限 <code>Bash</code> 子进程；(C) Pi 则采用「启动期 <code>ProjectTrust</code> 门控 + 运行时交由外部 Gondolin Micro-VM / Docker / OpenShell 托管」的极简边界。</figcaption>
+        </figure>
+        <hr />
+        <h2 id="security-model-evolution">二、设计思想演化：从「命令黑名单」到「不可逃逸进程树」</h2>
+        <p>第一代 Coding Agent 往往依赖「危险命令黑名单 + 每次执行弹窗确认」。这种做法在工程上会迅速崩盘：</p>
+        <ul>
+          <li><strong>误报与审批疲劳（Approval Fatigue）</strong>：用户连续点了 15 次「允许执行 <code>npm test</code>」后，第 16 次会闭着眼睛点确认，从而直接放行恶意命令；</li>
+          <li><strong>黑名单天然不完备</strong>：Shell 语法允许变量拼接、管道、<code>python -c</code>、<code>curl | sh</code>、符号链接逃逸，正则表达式与浅层字符串匹配永远无法穷尽等价语义；</li>
+          <li><strong>权限继承漏洞</strong>：如果主进程以完整宿主机权限派生子进程，子进程再派生孙进程（例如编译脚本 <code>build.rs</code> 或恶意 npm <code>postinstall</code> 脚本）时，应用层钩子完全看不到孙进程的系统调用。</li>
+        </ul>
+        <p>因此，当代顶尖 Harness 的安全演进指向同一个终点：<strong>以进程树级别的 OS 原生隔离（Kernel-enforced Sandbox）作为不可逾越的物理底线，在其之上再叠加可读、可审计、可自动化的策略审批层。</strong></p>
+        <hr />
+        <h2 id="per-system-security-flows">四大系统安全拦截与沙箱裁决流（Mermaid）</h2>
+        <p>把「策略问询（Authorization）」和「内核强制隔离（Enforcement）」分开后，实际执行路径会有本质区别：</p>
+        <div class="code-tabs" data-tabs>
+  <div class="code-tab-list" role="tablist">
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="s-codex">Codex 双轴裁决流</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="s-claude">Claude 分层门控流</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="s-pi">Pi 启动信任与 Gondolin</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="s-dsh">DeepSeek 双服务与边界</button>
+  </div>
+  <div class="code-tab-panel active" data-panel="s-codex"><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">Codex ToolOrchestrator::run() 授权与沙箱双轴流</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart TD
+  Call([&quot;命令请求 + SandboxPermissions&quot;]) --&gt; Policy[&quot;ExecPolicyManager 拆解复合命令段&quot;]
+  Policy --&gt; Mode{&quot;AskForApproval 策略?&quot;}
+  Mode -- &quot;命中 Forbidden&quot; --&gt; Deny[&quot;直接拒绝，绝不启动&quot;]
+  Mode -- &quot;全部段落命中 Allow&quot; --&gt; RunBox[&quot;免弹窗进入沙箱执行&quot;]
+  Mode -- &quot;NeedsApproval&quot; --&gt; Ask[&quot;请求人工确认 / Guardian 自动审阅&quot;]
+  Ask -- &quot;拒绝&quot; --&gt; Deny
+  Ask -- &quot;批准&quot; --&gt; RunBox[&quot;SandboxManager::transform() 组装 OS 沙箱&quot;]
+  RunBox --&gt; Kernel[&quot;macOS Seatbelt / Linux bwrap+seccomp / WinToken&quot;]
+  Kernel -- &quot;沙箱拒绝 EPERM&quot; --&gt; Retry{&quot;符合升级重试条件?&quot;}
+  Retry -- &quot;Yes &amp; 重新获批&quot; --&gt; Widen[&quot;以显式加宽权限重试&quot;]
+  Retry -- &quot;No&quot; --&gt; ReturnErr[&quot;向模型返回沙箱拒绝原因&quot;]</pre>
+  </div>
+</div></div>
+  <div class="code-tab-panel" data-panel="s-claude" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">Claude Code Modes + Rules + PreToolUse + Scoped Bash</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart TD
+  Tool([&quot;工具调用&quot;]) --&gt; Hook[&quot;PreToolUse Hook (可阻断或返回 updatedInput)&quot;]
+  Hook -- &quot;updatedInput&quot; --&gt; Reval[&quot;重新执行 Schema 校验&quot;]
+  Hook -- &quot;阻断&quot; --&gt; Block[&quot;返回阻塞原因&quot;]
+  Reval --&gt; Rules[&quot;规则匹配: deny / ask / allow + Bash 运算符拆分&quot;]
+  Rules --&gt; Mode{&quot;权限模式 (default/acceptEdits/plan/auto/dontAsk/bypass)&quot;}
+  Mode -- &quot;Bash 工具&quot; --&gt; BashBox{&quot;sandbox.enabled?&quot;}
+  BashBox -- &quot;true&quot; --&gt; SB[&quot;运行在受限 Bash 沙箱子进程&quot;]
+  BashBox -- &quot;false&quot; --&gt; Host[&quot;宿主机用户权限执行&quot;]
+  Mode -- &quot;Read/Write/MCP&quot; --&gt; AppOnly[&quot;依赖应用层路径/工具规则（不受 Bash 沙箱覆盖）&quot;]</pre>
+  </div>
+</div></div>
+  <div class="code-tab-panel" data-panel="s-pi" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">Pi ProjectTrust 启动门控 + Gondolin Micro-VM 隔离</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart LR
+  Open([&quot;进入代码目录 cwd&quot;]) --&gt; HasRes{&quot;存在 .pi 扩展/MCP/技能?&quot;}
+  HasRes -- &quot;No&quot; --&gt; Start[&quot;正常启动（加载 AGENTS.md）&quot;]
+  HasRes -- &quot;Yes&quot; --&gt; Trust{&quot;resolveProjectTrusted()&quot;}
+  Trust -- &quot;No / 无UI且ask&quot; --&gt; SafeStart[&quot;跳过项目可执行资源（安全降级）&quot;]
+  Trust -- &quot;Yes&quot; --&gt; FullStart[&quot;加载扩展与 MCP&quot;]
+  FullStart --&gt; Exec{&quot;是否挂载 Gondolin 扩展?&quot;}
+  Exec -- &quot;是 (推荐)&quot; --&gt; VM[&quot;Pi 与 API Key 留宿主机；文件与 ! 命令进 Linux Micro-VM&quot;]
+  Exec -- &quot;否&quot; --&gt; HostOS[&quot;依赖外部 Docker / OpenShell 或宿主机边界&quot;]</pre>
+  </div>
+</div></div>
+  <div class="code-tab-panel" data-panel="s-dsh" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">DeepSeek ApprovalService x LocalSandboxProvider 路径</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart TD
+  Pipe[&quot;ToolExecutionPipeline&quot;] --&gt; App[&quot;ApprovalService.decide() (ask / never)&quot;]
+  App --&gt; Kind{&quot;工具类型?&quot;}
+  Kind -- &quot;Bash&quot; --&gt; Confine[&quot;LocalSandboxProvider.confine()&quot;]
+  Confine -- &quot;支持 OS 沙箱&quot; --&gt; OS[&quot;bwrap / Landlock / Seatbelt / Win ACL&quot;]
+  Confine -- &quot;无法实施且非 full-access&quot; --&gt; Fail[&quot;Fail-Closed 直接报错拒绝运行&quot;]
+  Kind -- &quot;FS / PTC&quot; --&gt; Checked[&quot;SandboxedFileSystem / ProgramWorker 受限子进程&quot;]
+  Kind -- &quot;MCP stdio&quot; --&gt; Gap[&quot;注意：StdioClientTransport 默认不走 confine()&quot;]</pre>
+  </div>
+</div></div>
+</div>
+        <h2 id="harness-security-mechanisms">三、四大系统安全与隔离机制源码解剖</h2>
+        <h3 id="codex-security">1. OpenAI Codex：正交双轴的工业级教科书</h3>
+        <p>Codex 在 <code>codex-rs</code> 中把双轴分离做到了类型系统与进程边界级清晰：</p>
+        <ul>
+          <li><strong>执行强制轴（<code>PermissionProfile</code> &amp; <code>SandboxManager</code>）</strong>：
+            <ul>
+              <li>抽象模型：<code>SandboxMode</code>（<code>read-only</code> / <code>workspace-write</code> / <code>danger-full-access</code>）与统一运行时 <code>PermissionProfile</code>（<code>Managed { file_system, network }</code>、<code>Disabled</code>、<code>External { network }</code>，<a href="https://github.com/openai/codex/blob/main/codex-rs/protocol/src/models.rs#L428" target="_blank" rel="noopener noreferrer">models.rs</a>）。</li>
+              <li>跨平台内核落地（<a href="https://github.com/openai/codex/blob/main/codex-rs/sandboxing/src/manager.rs#L401" target="_blank" rel="noopener noreferrer">sandboxing/src/manager.rs</a>）：
+                <ul>
+                  <li><strong>macOS</strong>：<code>Seatbelt::prepare</code> 固定调用 <code>/usr/bin/sandbox-exec</code>，从 <code>deny default</code> 基础策略出发动态拼装文件系统与网络 SBPL 规则；</li>
+                  <li><strong>Linux</strong>：<code>LinuxSandboxCommand</code> 默认使用 <strong>bubblewrap</strong> 建立隔离视图，并在内层阶段安装 <code>no_new_privs</code> 与 <strong>seccomp</strong>（网络/VM socket 限制）以及显式配置的传统 Landlock 规则；特别值得注意的是源码注释体现的严格语义——<strong>bubblewrap 启动失败不会静默降级</strong>；</li>
+                  <li><strong>Windows</strong>：支持 Restricted Token + Capability SID，以及 MXC 沙箱路径。</li>
+                </ul>
+              </li>
+            </ul>
+          </li>
+          <li><strong>授权与升级轴（<code>AskForApproval</code> &amp; <code>ExecPolicy</code>）</strong>：
+            <ul>
+              <li>策略枚举：<code>UnlessTrusted</code>、<code>OnRequest</code>（含 <code>on-failure</code> 别名）、<code>Granular</code>（按类别精细控制）与 <code>Never</code>（<a href="https://github.com/openai/codex/blob/main/codex-rs/protocol/src/protocol.rs#L1181" target="_blank" rel="noopener noreferrer">protocol.rs</a>）。</li>
+              <li>前缀规则评估：<code>ExecPolicyManager</code> 将复合命令拆分为多段，按优先级 <code>Forbidden &gt; Prompt &gt; Allow</code> 评估；<strong>只有当命令的每一段都命中显式 <code>Allow</code> 规则时才可跳过审批，启发式判定绝不足以绕过沙箱</strong>（<a href="https://github.com/openai/codex/blob/main/codex-rs/core/src/exec_policy.rs#L345" target="_blank" rel="noopener noreferrer">exec_policy.rs</a>）。</li>
+              <li><strong>Guardian 自动审查与拒绝后重试边界</strong>：<code>ToolOrchestrator::run</code> 整合用户询问与 <code>request_guardian_approval</code> 自动审阅。当受限命令在沙箱内被 OS 拒绝后，只有在符合条件且拿到明确升级授权时，才允许以扩展后的权限重试，且全过程显式建模（<a href="https://github.com/openai/codex/blob/main/codex-rs/core/src/tools/orchestrator.rs#L359" target="_blank" rel="noopener noreferrer">orchestrator.rs</a>）。</li>
+            </ul>
+          </li>
+          <li><strong>核心不变量</strong>：即使在自动化场景下设置 <code>AskForApproval::Never</code>（彻底免弹窗），<code>Managed</code> 沙箱依然死死锁住整个派生子进程树，确保免打扰与最小权限并不矛盾。</li>
+        </ul>
+        <h3 id="deepseek-security">2. DeepSeek Harness：插件化的双维度与一个值得警惕的边界缺口</h3>
+        <p>DSH 同样遵循了 Codex 的双维度划分，但在插件组合架构下出现了一个极其经典的工程边界细节：</p>
+        <ul>
+          <li><strong>双服务分离</strong>：<code>ApprovalService</code>（<code>ask</code> / <code>never</code>）负责策略询问，而 <code>SandboxPolicyService</code> + <code>LocalSandboxProvider.confine()</code>（<a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/sandbox/sandbox-local/src/index.ts#L343" target="_blank" rel="noopener noreferrer">sandbox-local/src/index.ts</a>）负责在 Linux（bwrap/Landlock）、macOS（Seatbelt）或 Windows（ACL runner）下生成强约束命令行——若配置要求隔离而本地无法实施，直接报错失败，不静默放行；同时 <code>SandboxedFileSystem</code> 与 PTC Worker 均受路径或进程约束。</li>
+          <li><strong>必须审视的边界缺口</strong>：阅读源码发现，MCP stdio Server 是通过 <code>StdioClientTransport</code> 直接启动的，其 <code>createTransport()</code> 路径<strong>并未绕经 <code>ctx.sandbox.confine()</code></strong>（<a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/mcp/mcp-client/src/transport.ts#L33" target="_blank" rel="noopener noreferrer">mcp-client/src/transport.ts</a>）。这说明在高度插件化的体系里，「配置了一张受限的本地 Bash 沙箱」并不自动等价于「外部挂载的 MCP 进程或插件代码同样受该沙箱限制」。</li>
+        </ul>
+        <h3 id="claude-code-security">3. Claude Code：高密度规则控制面与受限作用域的 Bash 沙箱</h3>
+        <p>结合官方仓库（<code>examples/settings/</code>、<code>CHANGELOG.md</code>）与架构研究：</p>
+        <ul>
+          <li><strong>多模式与细粒度匹配</strong>：支持 <code>default</code>（<code>manual</code>）、<code>acceptEdits</code>、<code>plan</code>、<code>auto</code>（分类器放行）、<code>dontAsk</code> 与 <code>bypassPermissions</code> 六种模式；规则支持 <code>Tool</code> 或 <code>Tool(specifier)</code>（如 shell 通配符与敏感凭证路径拦截），企业管理员还可通过 <code>managed-settings.json</code> 下发 <code>allowManagedHooksOnly</code>、<code>allowManagedPermissionRulesOnly</code> 与 <code>disableBypassPermissionsMode</code> 锁死本地绕过通道（<a href="https://github.com/anthropics/claude-code/blob/main/examples/settings/settings-strict.json#L1" target="_blank" rel="noopener noreferrer">settings-strict.json</a> &amp; <a href="https://github.com/anthropics/claude-code/blob/main/examples/settings/settings-hipaa.json#L17" target="_blank" rel="noopener noreferrer">settings-hipaa.json</a>）。</li>
+          <li><strong>复合命令拆解与官方沙箱边界澄清</strong>：内部对复合 Shell 命令进行运算符拆分并对识别出的重定向与文件操作数分别触发 <code>Read</code> / <code>Edit</code> 规则检查；而在沙箱配置上，官方 <code>examples/settings/README.md</code> 极其坦诚地写明了架构边界：<strong><code>sandbox</code> 属性（如 <code>settings-bash-sandbox.json</code>）仅适用于 <code>Bash</code> 工具产生的子进程，并不覆盖 <code>Read</code>、<code>Write</code>、<code>WebFetch</code>、MCP 或 Hooks</strong>——后者的安全性依赖应用层的规则与路径匹配。</li>
+        </ul>
+        <h3 id="pi-security">4. Pi：启动期 <code>ProjectTrust</code> 门控 + 外部微虚拟机边界（Gondolin）</h3>
+        <p>Pi 做了一个极具争议但逻辑高度自洽的架构取舍：<strong>不在核心循环里内建半吊子的权限弹窗与 OS 沙箱，把安全边界清晰地外移</strong>：</p>
+        <ul>
+          <li><strong>启动期信任闸门（<a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/project-trust.ts#L48" target="_blank" rel="noopener noreferrer">project-trust.ts</a> &amp; <a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/trust-manager.ts#L193" target="_blank" rel="noopener noreferrer">trust-manager.ts</a>）</strong>：当进入一个陌生代码仓库时，如果存在 <code>.pi</code> 扩展、技能、MCP 配置或项目设置等「可执行/受保护资源」，<code>resolveProjectTrusted()</code> 必须在加载它们之前完成信任裁决（若设为 <code>"ask"</code> 但处于无 UI 模式，则自动拒绝加载）。不过注意源码明确限定的边界：<code>AGENTS.md</code> 上下文文件默认仍可加载（除非显式禁用上下文发现），且 <code>sessionDir</code> 定位发生在该裁决之前。</li>
+          <li><strong>三大外部容器化模式（<a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/containerization.md#L7" target="_blank" rel="noopener noreferrer">containerization.md</a>）</strong>：
+            <ol type="1">
+              <li><strong>Gondolin Micro-VM（最优雅的分权模式）</strong>：Pi 主进程与宝贵的 <strong>AI Provider API 凭证留在宿主机上</strong>（模型永远碰不到 API Key），扩展通过 Linux micro-VM 接管 <code>read</code>/<code>write</code>/<code>edit</code>/<code>bash</code>/<code>grep</code>/<code>find</code>/<code>ls</code> 与 <code>!</code> 命令，仅把 <code>/workspace</code> 挂载进虚拟机；</li>
+              <li><strong>Docker Sandboxes</strong>：整进程容器化，并通过宿主机代理替换/注入上游 Provider 凭证；</li>
+              <li><strong>OpenShell</strong>：由策略控制的全进程沙箱（约束网络、进程、文件系统与推理出口）。</li>
+            </ol>
+          </li>
+        </ul>
+        <hr />
+        <h2 id="security-code-comparison">四、四大系统安全实现关键代码对比</h2>
+        <div class="code-tabs" data-tabs>
+  <div class="code-tab-list" role="tablist">
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="codex">Codex (`orchestrator.rs`:150-190)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude (`settings-bash-sandbox.json` &amp;amp; `settings-strict.json`)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="pi">Pi (`project-trust.ts`:48-97)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (`sandbox-local/src/index.ts`:343)</button>
+  </div>
+  <div class="code-tab-panel active" data-panel="codex"><pre><code class="language-rust">// codex-rs/core/src/tools/orchestrator.rs:150-186 (授权与物理强制解耦)
+let permissions = if executor_managed_process_sandbox {
+    // 若由远程执行宿主管理沙箱，则保持符号路径直到执行宿主本地解析
+    permission_profile.clone()
+} else {
+    environment.permission_profile_with_workspace_roots()
+};
+let file_system_sandbox_policy = permissions.file_system_sandbox_policy();
+let requirement = tool.exec_approval_requirement(req).unwrap_or_else(|| {
+    default_exec_approval_requirement(approval_policy, &amp;file_system_sandbox_policy)
+});
+// 即便审批策略设为 AskForApproval::Never，下文依然通过 SandboxManager::transform()
+// 把子进程牢牢锁进 Seatbelt / bwrap+seccomp / Restricted Token 中</code></pre></div>
+  <div class="code-tab-panel" data-panel="claude" hidden><pre><code class="language-json">// Official: refs/claude-code/examples/settings/settings-bash-sandbox.json
+{
+  &quot;sandbox&quot;: {
+    &quot;enabled&quot;: true,
+    &quot;autoAllowBashIfSandboxed&quot;: false,
+    &quot;allowUnsandboxedCommands&quot;: false
+  }
+}
+// Official examples/settings/README.md:27 明确边界声明：
+// &quot;The `sandbox` property only applies to the `Bash` tool;
+//  it does not apply to other tools (like Read, Write, WebSearch, WebFetch, MCPs), hooks, or internal commands&quot;
+// 因此必须配合 settings-hipaa.json 中的显式路径 deny 规则保护敏感凭证文件</code></pre></div>
+  <div class="code-tab-panel" data-panel="pi" hidden><pre><code class="language-ts">// packages/coding-agent/src/core/project-trust.ts:48-97 (先信任检查，再加载项目扩展)
+export async function resolveProjectTrusted(options: ResolveProjectTrustedOptions): Promise&lt;boolean&gt; {
+  if (options.trustOverride !== undefined) return options.trustOverride;
+  if (!hasTrustRequiringProjectResources(options.cwd)) return options.trustStore.get(options.cwd) ?? true;
+  // ...优先让 pre-trust extension 决定，其次查本地持久化决策
+  const decision = options.trustStore.get(options.cwd);
+  if (decision !== null) return decision;
+  switch (options.defaultProjectTrust ?? SETTINGS_DEFAULTS.defaultProjectTrust) {
+    case &quot;always&quot;: return true;
+    case &quot;never&quot;: return false;
+    case &quot;ask&quot;: break;
+  }
+  // 关键 Fail-Closed 守卫：处于无头/非交互环境且设为 &quot;ask&quot; 时，自动拒绝加载未知仓库插件！
+  if (!options.projectTrustContext.hasUI) return false;
+  return (await selectProjectTrustOption(options.cwd, options.projectTrustContext))?.trusted ?? false;
+}</code></pre></div>
+  <div class="code-tab-panel" data-panel="dsh" hidden><pre><code class="language-ts">// packages/sandbox/sandbox-local/src/index.ts:343 &amp; mcp-client/src/transport.ts:33
+// 1. LocalSandboxProvider.confine() 根据宿主机平台生成强隔离参数：
+//    Linux -&gt; bubblewrap / Landlock；macOS -&gt; Seatbelt；Windows -&gt; ACL runner
+//    若配置要求隔离而本机缺少沙箱能力，直接报错 Fail-Closed 绝不悄悄裸跑
+// 2. 边界审计注意：MCP stdio 服务走 StdioClientTransport，默认不经过 ctx.sandbox.confine()</code></pre></div>
+</div>
+
+        <hr />
+        <h2 id="security-tradeoffs">五、系统工程权衡与反模式警示</h2>
+        <aside class="callout callout-insight">
+          <div class="callout-title">核心洞察：凭证隔离（Credential Isolation）与文件系统隔离同等重要</div>
+          <div class="callout-body">
+            <p>在真实攻击场景中，比起「删掉源代码」（Git 通常能救回），Agent 被 Prompt Injection 诱导执行 <code>env</code> 或读取 <code>~/.ssh</code> / <code>~/.aws</code> / <code>ANTHROPIC_API_KEY</code> 并 <code>curl</code> 外传的破坏性要大得多。Pi 的 Gondolin 与 Docker Sandboxes 方案把<strong>模型凭证保留在沙箱之外的宿主机代理层</strong>，让沙箱内部进程即使完全失陷也摸不到真实 API Key 与本地长期凭证——这是下一代 Agent 沙箱的必选项。</p>
+          </div>
+        </aside>
+
+        <aside class="callout callout-antipattern">
+          <div class="callout-title">反模式警示：用 <code>PreToolUse</code> 正则黑名单代替真实沙箱，或只信任静态命令前缀</div>
+          <div class="callout-body">
+            <p>1. <strong>仅拦截表层命令</strong>：拦住 <code>rm -rf</code> 却放行 <code>python3 -c 'import shutil...'</code> 毫无意义；<br/>
+    2. <strong>跨工具边界遗漏</strong>：以为开了 Bash 沙箱就万事大吉，却忘了未受限的 <code>Write</code> 工具或第三方 MCP Server 同样能读写敏感配置（如写 <code>.git/hooks</code> 或 <code>~/.bashrc</code> 实现间接触发代码执行）；<br/>
+    3. <strong>静默降级</strong>：当沙箱后端初始化失败（如容器内缺 User Namespace）时静默退回宿主机裸跑，等于在用户不知情时撤掉了全部防线。</p>
+          </div>
+        </aside>
+
+        <section class="learner-box" aria-label="学习者视角总结">
+  <div class="learner-box-header">
+    <h3 class="learner-box-title">学习者视角：重点掌握、直接复用与初期取舍</h3>
+  </div>
+  <div class="learner-grid">
+    <div class="learner-col learner-col--core">
+      <h4>必须吃透的核心不变量</h4>
+      <ul><li><strong>弹窗确认 != 物理安全</strong>：在未隔离环境里，正则拦截 <code>rm -rf</code> 可以被无数种 Shell/Python 写法轻松绕过。</li><li><strong>Fail-Closed 与凭证外置</strong>：沙箱无法启动时必须直接报错停止；API Key 最好保留在宿主机代理层之外，不进执行子进程环境变量。</li></ul>
+    </div>
+    <div class="learner-col learner-col--reuse">
+      <h4>可直接搬进自建 Harness</h4>
+      <ul><li>自建 MVP 时，先为所有文件读写工具加上严格的 <code>assertInsideWorkspace()</code>（含 <code>fs.realpathSync</code> 防符号链接逃逸）和 <code>PreToolUse</code> 危险命令钩子。</li><li>在 Docker 容器内运行自己的实验 Agent 是成本最低、收益最高的物理边界方案。</li></ul>
+    </div>
+    <div class="learner-col learner-col--skip">
+      <h4>入门期可暂缓/跳过</h4>
+      <ul><li>初期 <strong>不要自己手写跨平台 Windows Restricted Token / Linux seccomp BPF 绑定</strong>；需要宿主机原生隔离时直接外包给 Docker、Bubblewrap (<code>bwrap</code>) CLI 或 Gondolin。</li></ul>
+    </div>
+  </div>
+</section>
+        <h3 id="checklist">本章要点 Checklist</h3>
+        <ul>
+          <li><strong>把「用户是否同意」和「进程能做什么」彻底分开</strong>：支持无人值守批处理（<code>Never</code> 审批）的同时依然开启强力 OS 沙箱。</li>
+          <li><strong>区分仓库代码信任与运行时操作信任</strong>：打开陌生项目时，先于扩展/技能/Hooks/MCP 加载完成前进行 <code>ProjectTrust</code> 检查（防供应链投毒）。</li>
+          <li><strong>覆盖全部执行出口</strong>：检查文件工具、Shell、CodeMode Worker、以及 MCP 子进程是否都在统一隔离边界内，并把敏感 API Key 移至代理层之外。</li>
+        </ul>
+
+        <nav class="chapter-nav" aria-label="相邻章节">
+          <a href="./06-protocols.html" rel="prev">
+            <span class="chapter-nav-label">上一章</span>
+            <span class="chapter-nav-title">第 06 章：交互协议栈：LLM Wire、MCP、ACP 与 RPC</span>
+          </a>
+          <a href="./08-multi-agent-and-durability.html" rel="next">
+            <span class="chapter-nav-label">下一章</span>
+            <span class="chapter-nav-title">第 08 章：多 Agent 协作、子代理与持久化执行</span>
+          </a>
+        </nav>
+      </article>
+    </main>
+
+    <aside class="toc-panel">
+      <nav aria-labelledby="toc-heading">
+        <p class="toc-heading" id="toc-heading">本页目录</p>
+        <ul class="toc-list" id="toc-list">
+        <li class="toc-level-2"><a href="#authorization-and-enforcement">一、核心命题：「弹窗询问用户」不是安全边界，「内核物理隔离」才是</a></li>
+        <li class="toc-level-2"><a href="#security-model-evolution">二、设计思想演化：从「命令黑名单」到「不可逃逸进程树」</a></li>
+        <li class="toc-level-2"><a href="#per-system-security-flows">四大系统安全拦截与沙箱裁决流（Mermaid）</a></li>
+        <li class="toc-level-2"><a href="#harness-security-mechanisms">三、四大系统安全与隔离机制源码解剖</a></li>
+        <li class="toc-level-3"><a href="#codex-security">1. OpenAI Codex：正交双轴的工业级教科书</a></li>
+        <li class="toc-level-3"><a href="#deepseek-security">2. DeepSeek Harness：插件化的双维度与一个值得警惕的边界缺口</a></li>
+        <li class="toc-level-3"><a href="#claude-code-security">3. Claude Code：高密度规则控制面与受限作用域的 Bash 沙箱</a></li>
+        <li class="toc-level-3"><a href="#pi-security">4. Pi：启动期 ProjectTrust 门控 + 外部微虚拟机边界（Gondolin）</a></li>
+        <li class="toc-level-2"><a href="#security-code-comparison">四、四大系统安全实现关键代码对比</a></li>
+        <li class="toc-level-2"><a href="#security-tradeoffs">五、系统工程权衡与反模式警示</a></li>
+        <li class="toc-level-3"><a href="#checklist">本章要点 Checklist</a></li>
+      </ul>
+      </nav>
+    </aside>
+  </div>
+</body>
+</html>

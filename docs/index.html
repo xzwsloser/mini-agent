@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent Harness 架构深潜：从源码剖析到系统工程本质</title>
+  <script src="assets/mermaid.min.js"></script>
+  <script src="assets/app.js"></script>
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">跳到正文</a>
+  <div class="reading-progress" aria-hidden="true"></div>
+  <header class="mobile-header">
+    <button class="sidebar-toggle" id="sidebar-toggle" type="button" aria-label="打开章节目录" aria-controls="sidebar" aria-expanded="false">☰</button>
+    <a class="mobile-title" href="index.html">Agent Harness 架构深潜</a>
+    <div class="theme-mobile-slot"></div>
+  </header>
+
+  <div class="page-shell">
+    <div class="sidebar-backdrop" hidden aria-hidden="true"></div>
+    <aside class="sidebar" id="sidebar" aria-labelledby="sidebar-title">
+      <button class="sidebar-close" type="button" aria-label="关闭章节目录">×</button>
+      <header class="sidebar-brand">
+        <a class="brand-title" id="sidebar-title" href="index.html">Agent Harness 架构深潜</a>
+        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code</span>
+      </header>
+      <div class="sidebar-tools">
+        <input id="sidebar-filter" type="search" placeholder="搜索章节" aria-label="搜索章节" aria-controls="chapter-list" autocomplete="off">
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="深色主题" aria-pressed="false" title="切换到深色主题">☀</button>
+      </div>
+      <nav aria-label="全书章节">
+                        <ol id="chapter-list">
+          <li><a class="nav-link active" href="index.html" aria-current="page"><span class="nav-number" aria-hidden="true">—</span><span>导读与全景</span></a></li>
+          <li><a class="nav-link" href="chapters/01-philosophy-and-architecture.html"><span class="nav-number">01</span><span>设计哲学与总体架构</span></a></li>
+          <li><a class="nav-link" href="chapters/02-agent-loop.html"><span class="nav-number">02</span><span>Agent Loop 与控制流状态机</span></a></li>
+          <li><a class="nav-link" href="chapters/03-tools-and-execution.html"><span class="nav-number">03</span><span>工具系统、执行调度与 CodeMode</span></a></li>
+          <li><a class="nav-link" href="chapters/04-context-memory-sessions.html"><span class="nav-number">04</span><span>上下文工程、记忆系统与树状会话</span></a></li>
+          <li><a class="nav-link" href="chapters/05-skills-and-plugins.html"><span class="nav-number">05</span><span>Skills 渐进式披露与插件化架构</span></a></li>
+          <li><a class="nav-link" href="chapters/06-protocols.html"><span class="nav-number">06</span><span>交互协议栈：LLM Wire、MCP、ACP 与 RPC</span></a></li>
+          <li><a class="nav-link" href="chapters/07-security-and-sandboxing.html"><span class="nav-number">07</span><span>安全模型、沙箱隔离与权限边界</span></a></li>
+          <li><a class="nav-link" href="chapters/08-multi-agent-and-durability.html"><span class="nav-number">08</span><span>多 Agent 协作、子代理与持久化执行</span></a></li>
+          <li><a class="nav-link" href="chapters/09-tui-telemetry-evals.html"><span class="nav-number">09</span><span>终端渲染、可观测性与评测闭环</span></a></li>
+          <li><a class="nav-link" href="chapters/10-engineering-playbook.html"><span class="nav-number">10</span><span>生产级 Agent Harness 工程手册</span></a></li>
+          <li><a class="nav-link" href="chapters/11-build-your-own-coding-agent.html"><span class="nav-number">11</span><span>实战：从零搭建 Coding Agent</span></a></li>
+        </ol>
+        <p class="sidebar-empty" role="status" hidden>没有匹配的章节</p>
+      </nav>
+      <a class="sidebar-repo-link" href="https://github.com/xzwsloser/mini-agent" target="_blank" rel="noopener noreferrer">↗ GitHub 源码 &amp; mini-agent</a>
+    </aside>
+
+    <main class="content-wrap" id="main-content" tabindex="-1">
+      <article class="main-article">
+        <header class="article-header">
+          <p class="article-meta"><span class="chapter-badge">导读与全景</span><span class="reading-meta">全书 11 章</span></p>
+          <h1>Agent Harness 架构深潜：从源码剖析到系统工程本质</h1>
+        </header>
+        <aside class="callout callout-insight thesis-callout" aria-label="核心命题">
+          <div class="callout-body">
+            <p><strong>核心命题</strong>：<code>Agent = Model + Harness</code>。大语言模型本身是无状态的条件概率预测器；真正决定一个 Coding Agent 能否在真实工程环境中稳定交付、控制成本、守住安全边界并具备可调试性的，是包裹在模型外部的 <strong>Harness（驾驭框架 / 运行时底座）</strong>。</p>
+          </div>
+        </aside>
+        <p>本学习笔记基于对业界四套最具代表性的 Coding Agent 源码与架构一手资料的系统性解剖——<strong>Pi</strong>（<a href="https://github.com/earendil-works/pi" target="_blank" rel="noopener noreferrer">pi_code</a>）、<strong>OpenAI Codex</strong>（<a href="https://github.com/openai/codex" target="_blank" rel="noopener noreferrer">codex</a>）、<strong>DeepSeek Harness (<code>dsh</code>)</strong>（<a href="https://github.com/deepseek-ai/deepseek-harness" target="_blank" rel="noopener noreferrer">deepseek-harness</a>）以及 <strong>Claude Code</strong>（官方合约与配置仓库 <a href="https://github.com/anthropics/claude-code" target="_blank" rel="noopener noreferrer">claude-code</a> + 社区源码逆向重构研究 <a href="https://github.com/anthropics/claude-code-from-source" target="_blank" rel="noopener noreferrer">claude-code-from-source</a>），并结合 Anthropic、Manus、OpenAI、Cloudflare 与 Mario Zechner 的一线工程实践，提炼出<strong>可复用、可验证、直指系统本质</strong>的 Agent 架构设计原则。</p>
+        <h2 id="why-harness">一、为什么不能只看 Prompt，而要研究 Harness？</h2>
+        <p>在玩具级 Demo 中，Agent 只是一个 <code>while (toolCalls) { ... }</code> 循环。但在生产级软件工程场景下，输入与输出 Token 比例往往高达 <strong>100:1</strong> 以上，一次任务可能持续数十轮、读写上百个文件、触发长时间的编译测试甚至崩溃重启。此时，原始循环会迅速撞上五个系统工程天花板：</p>
+        <ol type="1">
+          <li><strong>KV-Cache 经济性与前缀脆弱性</strong>：如果系统提示词或工具列表在对话中途发生哪怕一个字节的非追加式变更，前缀缓存命中率就会暴跌，首字延迟（TTFT）和算力账单呈数量级恶化。</li>
+          <li><strong>上下文腐烂（Context Rot）与噪音污染</strong>：不受约束的工具输出（如整页构建日志、二进制转储、全量搜索结果）会迅速淹没模型注意力窗口，触发「迷失中间（Lost in the Middle）」效应与上下文溢出。</li>
+          <li><strong>并发语义与物理副作用竞态</strong>：模型单轮可能并行发出 <code>[Read, Grep, Edit, Read]</code>，若不区分只读与可变状态，并行调度将引发读写竞态；而若粗暴全量串行，又会拖垮长链路探索吞吐。</li>
+          <li><strong>策略授权（Authorization）与物理隔离（Enforcement）混淆</strong>：仅靠应用层弹窗或正则表达式拦阻命令，无法阻止 <code>bash</code> 子进程或脚本对文件系统与网络造成的真实破坏；反之，没有策略层的纯沙箱又会丧失细粒度的产品交互体验。</li>
+          <li><strong>非确定性故障与崩溃恢复</strong>：网络断流、进程被杀、工具半途失败都会留下孤立的 <code>tool_call</code>（缺少匹配的 <code>tool_result</code>），导致后续请求直接被模型 API 拒绝。</li>
+        </ol>
+        <figure class="diagram-figure">
+          <div class="diagram-frame">
+            <img src="assets/images/01-four-harnesses-overview.png" alt="四大 Coding Agent Harness 架构全景图" width="1376" height="768" decoding="async" data-zoomable>
+            <span class="diagram-zoom-hint">点击放大架构图</span>
+          </div>
+          <figcaption><strong>图 01 导读</strong>：以无状态 LLM Engine 为中心，四大系统给出了截然不同的工程解：Pi 用 4 个核心工具 + 树状 JSONL 会话 + 进程内 TS 扩展守住极简核；Codex 用 Rust <code>codex-rs</code> 引擎 + JSON-RPC App-Server + 操作系统级沙箱构建工业级隔离边界；DeepSeek Harness 用 Cordis 插件微内核将「一切（连同 Agent Loop 本身）皆为可逆 Effect 插件」推向极致；Claude Code 则以 40+ 精细化工具、并发安全分批与多层 Hooks 构建「开箱即用的重型控制面」。</figcaption>
+        </figure>
+        <h2 id="gene-matrix">二、四大系统架构基因总表</h2>
+        <div class="table-wrap" role="region" aria-labelledby="gene-matrix" tabindex="0">
+          <table class="comparison-table" aria-labelledby="gene-matrix">
+            <thead>
+              <tr>
+                <th scope="col">架构维度</th>
+                <th scope="col">Pi (<code>@earendil-works/pi</code>)</th>
+                <th scope="col">OpenAI Codex (<code>codex-rs</code>)</th>
+                <th scope="col">DeepSeek Harness (<code>dsh</code>)</th>
+                <th scope="col">Claude Code (Official + Reconstruction)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row"><strong>核心哲学</strong></th>
+                <td><strong>激进极简主义（Less is More）</strong>：核心只留 4 工具与极简 Prompt，复杂工作流交给扩展包</td>
+                <td><strong>强类型 Rust 内核 + 双轴安全</strong>：把引擎与前端彻底解耦，让 OS 内核兜底物理隔离</td>
+                <td><strong>一切皆插件（Cordis 微内核）</strong>：连 Agent Loop、Tool Registry、Session 都可热插拔与逆序撤销</td>
+                <td><strong>全家桶重型控制面</strong>：高精细度工具分工 + Hook 护栏 + 自动化上下文工程</td>
+              </tr>
+              <tr>
+                <th scope="row"><strong>实现语言与运行时</strong></th>
+                <td>TypeScript (Node.js / Bun)，自研零依赖 <code>pi-tui</code> 差分渲染</td>
+                <td>Rust (<code>tokio</code> 异步任务 + 原生二进制)，跨进程 <code>app-server</code></td>
+                <td>TypeScript + Cordis (<code>Fiber</code> / <code>Context</code> / <code>Include</code>)</td>
+                <td>TypeScript (Bun 运行时 + React/Ink + 自研纯 TS Yoga 布局)</td>
+              </tr>
+              <tr>
+                <th scope="row"><strong>默认工具哲学</strong></th>
+                <td>默认仅 <code>read</code>、<code>bash</code>、<code>edit</code>、<code>write</code> 4 个基础工具；扩展可按需叠加</td>
+                <td><code>exec_command</code> / <code>write_stdin</code> (Unified Exec)、<code>apply_patch</code>、<code>view_image</code>、MCP</td>
+                <td>插件化注册：<code>ToolsService</code> 根可切换 <code>NativeToolRegistry</code> 或 <code>PtcToolRegistry</code> (<code>run_code</code>)</td>
+                <td>40+ 专用工具（<code>Read/Edit/Write/Grep/Glob/Bash/Agent</code>）+ <code>ToolSearch</code> 延迟加载</td>
+              </tr>
+              <tr>
+                <th scope="row"><strong>控制流与消息队列</strong></th>
+                <td><code>Agent</code> 双队列：<code>steering</code>（轮间插队）与 <code>followUp</code>（空闲续接）；<code>EventStream</code></td>
+                <td>有界 <code>Submission</code> 队列（容量 512）+ 无界 <code>Event</code> 队列；<code>InputQueue</code> 承接打断与多 Agent 邮箱</td>
+                <td><code>ReactLoopAgent</code> 驱动 <code>turn/start</code> → <code>preStep</code> → <code>step</code>；<code>ReactLoopInbox</code> 持久化队列状态</td>
+                <td>异步生成器 <code>query()</code> 主导 Turn 生命周期；<code>StreamingToolExecutor</code> 流式边收边调度</td>
+              </tr>
+              <tr>
+                <th scope="row"><strong>工具并发模型</strong></th>
+                <td>默认整轮并行；若批次中任一工具声明 <code>executionMode: "sequential"</code>，则整轮退化为串行</td>
+                <td><code>Arc&lt;RwLock&lt;()&gt;&gt;</code> 读写锁：<code>supports_parallel_tool_calls</code> 取读锁，其余取排他写锁，<code>FuturesOrdered</code> 保序</td>
+                <td><code>executeToolBatch</code> 受并发上限控制，通过 <code>ToolExecutionPipeline</code> 统一拦截前后置钩子</td>
+                <td>连续只读安全工具自动打包并发（历史上限 10），写操作（<code>Edit</code>/<code>Write</code>/可变 <code>Bash</code>）形成串行屏障</td>
+              </tr>
+              <tr>
+                <th scope="row"><strong>上下文与记忆</strong></th>
+                <td>JSONL <strong>树状会话</strong>（<code>id</code>/<code>parentId</code>），非破坏性压缩节点；<code>AGENTS.md</code> 目录树加载</td>
+                <td><code>RolloutItem</code> 持久化 + <code>AGENTS.md</code> + 后台两阶段 <code>memories</code> 提取索引</td>
+                <td>Append-only <code>Session</code> 事件流作为单一事实源，纯函数 <code>deriveMessages()</code> 投影增量缓存</td>
+                <td>多层 <code>CLAUDE.md</code> + <code>MEMORY.md</code> 索引按需召回 + 5 级压缩管道（含 <code>microcompact</code>）</td>
+              </tr>
+              <tr>
+                <th scope="row"><strong>扩展与控制面</strong></th>
+                <td>进程内 TS 扩展（<code>jiti</code> 加载）+ <code>SKILL.md</code> 渐进式披露</td>
+                <td><code>ExtensionRegistryBuilder</code> 编译期/启动期不可变注册 + <code>ext/skills</code> + MCP</td>
+                <td><strong>Bundles + Profiles + <code>cordis.patch.yml</code></strong> 声明式层级组合 + 热重载 <code>Hmr</code></td>
+                <td><strong>Hooks</strong>（<code>PreToolUse</code>/<code>PostToolUse</code>/<code>Stop</code>）+ Plugins + Mods (<code>mods/types/claude-code.d.ts</code>)</td>
+              </tr>
+              <tr>
+                <th scope="row"><strong>安全与隔离边界</strong></th>
+                <td>启动前 <code>ProjectTrust</code> 决定是否加载项目资源；<strong>运行时默认无权限弹窗</strong>，提倡外部 Gondolin micro-VM / Docker / OpenShell</td>
+                <td><strong>物理隔离与用户授权正交双轴</strong>：macOS Seatbelt / Linux bubblewrap+seccomp / Windows Restricted Token × <code>AskForApproval</code> + <code>execpolicy</code></td>
+                <td><code>ApprovalService</code> × <code>SandboxPolicyService</code> 分离；<code>LocalSandboxProvider</code> 统一封装 OS 沙箱，但 MCP stdio 默认绕过</td>
+                <td>多模式权限门控（<code>default</code>/<code>acceptEdits</code>/<code>plan</code>/<code>auto</code>/<code>bypassPermissions</code>）+ Bash AST 检查 + 独立 Bash 沙箱</td>
+              </tr>
+              <tr>
+                <th scope="row"><strong>多端交互协议</strong></th>
+                <td>TUI / Print / JSON / <code>stdin</code>-<code>stdout</code> JSONL <strong>RPC</strong>（含双向扩展 UI 协议）/ TS SDK</td>
+                <td><strong>App-Server</strong>（stdio / Unix socket / WebSocket JSON-RPC 2.0，Thread-Turn-Item 模型）+ <code>exec-server</code></td>
+                <td><strong>ACP</strong>（Agent Client Protocol）、<strong>SDK</strong> JSON-RPC、<strong>Web</strong>（HTTP + SSE）共享同一会话状态</td>
+                <td>CLI / IDE / Headless SDK / Mods 事件总线</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <h2 id="learning-path">三、全书章节导航与学习路线</h2>
+        <p>本手册共 <strong>11 章</strong>，建议按「总体基因 → 核心循环 → 工具与上下文 → 扩展与协议 → 安全、集群与工程闭环」顺序阅读；每章均遵循 <strong>核心命题 → 本质模型与架构图 → 设计思想演化 → 四大系统源码解剖 → 工程权衡与反模式</strong> 的硬核结构：</p>
+        <div class="chapter-grid" role="group" aria-label="章节">
+          <span id="chapter-question-label" hidden>主题与核心问题</span>
+          <span id="chapter-focus-label" hidden>关键源码与系统焦点</span>
+          <a class="chapter-card" href="chapters/01-philosophy-and-architecture.html" aria-labelledby="chapter-01-title" aria-describedby="chapter-question-label chapter-01-question chapter-focus-label chapter-01-focus">
+            <strong class="chapter-card-title" id="chapter-01-title">第 01 章：设计哲学与总体架构</strong>
+            <p class="chapter-card-question" id="chapter-01-question">为什么 <code>Agent = Model + Harness</code>？极简核、Rust 隔离、插件微内核与全栈控制面四条路线如何取舍？</p>
+            <p class="chapter-card-focus" id="chapter-01-focus">依赖分层、特权核最小化、<code>pi-core</code> vs <code>codex-rs</code> vs <code>Cordis</code> vs <code>Claude Code</code></p>
+          </a>
+          <a class="chapter-card" href="chapters/02-agent-loop.html" aria-labelledby="chapter-02-title" aria-describedby="chapter-question-label chapter-02-question chapter-focus-label chapter-02-focus">
+            <strong class="chapter-card-title" id="chapter-02-title">第 02 章：Agent Loop 与控制流状态机</strong>
+            <p class="chapter-card-question" id="chapter-02-question">生产级 Loop 到底多在哪？双队列打断、流式工具边收边跑、断流重连与非正常退出修复。</p>
+            <p class="chapter-card-focus" id="chapter-02-focus"><code>agent-loop.ts</code>、<code>turn.rs</code>、<code>ReactLoopAgent</code>、<code>query()</code>、<code>EventStream</code></p>
+          </a>
+          <a class="chapter-card" href="chapters/03-tools-and-execution.html" aria-labelledby="chapter-03-title" aria-describedby="chapter-question-label chapter-03-question chapter-focus-label chapter-03-focus">
+            <strong class="chapter-card-title" id="chapter-03-title">第 03 章：工具系统、执行调度与 CodeMode</strong>
+            <p class="chapter-card-question" id="chapter-03-question">4 工具还是 40 工具？读写并发屏障如何避免竞态？CodeMode/PTC 如何靠沙箱代码把 Token 砍掉 99%？</p>
+            <p class="chapter-card-focus" id="chapter-03-focus"><code>read/write/edit/bash</code>、<code>FuturesOrdered</code>、<code>StreamingToolExecutor</code>、<code>codemode</code> QuickJS WASM、输出截断</p>
+          </a>
+          <a class="chapter-card" href="chapters/04-context-memory-sessions.html" aria-labelledby="chapter-04-title" aria-describedby="chapter-question-label chapter-04-question chapter-focus-label chapter-04-focus">
+            <strong class="chapter-card-title" id="chapter-04-title">第 04 章：上下文工程、记忆系统与树状会话</strong>
+            <p class="chapter-card-question" id="chapter-04-question">如何保住 KV-Cache 前缀？为什么树状 JSONL 会话与非破坏性压缩是长期演进的基石？</p>
+            <p class="chapter-card-focus" id="chapter-04-focus"><code>declareToolChanges</code>、树状 <code>SessionManager</code>、<code>microcompact</code>、<code>AGENTS.md</code>/<code>CLAUDE.md</code></p>
+          </a>
+          <a class="chapter-card" href="chapters/05-skills-and-plugins.html" aria-labelledby="chapter-05-title" aria-describedby="chapter-question-label chapter-05-question chapter-focus-label chapter-05-focus">
+            <strong class="chapter-card-title" id="chapter-05-title">第 05 章：Skills 渐进式披露与插件化架构</strong>
+            <p class="chapter-card-question" id="chapter-05-question">如何不撑爆 System Prompt 却赋予 Agent 无限专长？Cordis 可逆 Effect 与 Pi/Claude 扩展机制有何代差？</p>
+            <p class="chapter-card-focus" id="chapter-05-focus"><code>SKILL.md</code> 元数据索引、Cordis <code>Fiber.effect()</code>、Bundles/Profiles、<code>Pre/PostToolUse</code> Hooks</p>
+          </a>
+          <a class="chapter-card" href="chapters/06-protocols.html" aria-labelledby="chapter-06-title" aria-describedby="chapter-question-label chapter-06-question chapter-focus-label chapter-06-focus">
+            <strong class="chapter-card-title" id="chapter-06-title">第 06 章：交互协议栈：LLM Wire、MCP、ACP 与 RPC</strong>
+            <p class="chapter-card-question" id="chapter-06-question">4 大底层 LLM Wire 协议如何归一化（含跨模型思考链回放）？MCP 与 ACP/App-Server 如何分层解耦？</p>
+            <p class="chapter-card-focus" id="chapter-06-focus"><code>pi-ai</code> 协议转换、<code>pi-mcp</code> OAuth 与限流、Codex App-Server、DSH ACP &amp; SDK</p>
+          </a>
+          <a class="chapter-card" href="chapters/07-security-and-sandboxing.html" aria-labelledby="chapter-07-title" aria-describedby="chapter-question-label chapter-07-question chapter-focus-label chapter-07-focus">
+            <strong class="chapter-card-title" id="chapter-07-title">第 07 章：安全模型、沙箱隔离与权限边界</strong>
+            <p class="chapter-card-question" id="chapter-07-question">为什么「询问用户」不等于「安全」？OS 物理沙箱与审批策略的正交分离为何是系统工程分水岭？</p>
+            <p class="chapter-card-focus" id="chapter-07-focus">Seatbelt/bwrap/seccomp、<code>execpolicy</code>、Pi <code>ProjectTrust</code> + Gondolin micro-VM、Claude 权限矩阵</p>
+          </a>
+          <a class="chapter-card" href="chapters/08-multi-agent-and-durability.html" aria-labelledby="chapter-08-title" aria-describedby="chapter-question-label chapter-08-question chapter-focus-label chapter-08-focus">
+            <strong class="chapter-card-title" id="chapter-08-title">第 08 章：多 Agent 协作、子代理与持久化执行</strong>
+            <p class="chapter-card-question" id="chapter-08-question">上下文隔离为何比单 Agent 堆砌更有效？进程崩溃后如何在 <code>tool_call</code> 半途安全恢复而不重复扣费？</p>
+            <p class="chapter-card-focus" id="chapter-08-focus"><code>pi-durable</code> 提交意图与重放策略、<code>chord</code>、Codex Worktree、Claude <code>createSubagentContext</code>、DSH SuperAgent</p>
+          </a>
+          <a class="chapter-card" href="chapters/09-tui-telemetry-evals.html" aria-labelledby="chapter-09-title" aria-describedby="chapter-question-label chapter-09-question chapter-focus-label chapter-09-focus">
+            <strong class="chapter-card-title" id="chapter-09-title">第 09 章：终端渲染、可观测性与评测闭环</strong>
+            <p class="chapter-card-question" id="chapter-09-question">高速流式 Token 下终端为什么会闪烁卡死？如何用可确定性评测证明 Harness 改动真的有效？</p>
+            <p class="chapter-card-focus" id="chapter-09-focus"><code>pi-tui</code> 行级差分与 <code>CSI ? 2026</code> 同步输出、Ink+Yoga、<code>telemetry</code> 成本与缓存追踪、<code>evals</code> 盲测对照</p>
+          </a>
+          <a class="chapter-card" href="chapters/10-engineering-playbook.html" aria-labelledby="chapter-10-title" aria-describedby="chapter-question-label chapter-10-question chapter-focus-label chapter-10-focus">
+            <strong class="chapter-card-title" id="chapter-10-title">第 10 章：生产级 Agent Harness 工程手册</strong>
+            <p class="chapter-card-question" id="chapter-10-question">如果今天你要从零架构一套生产级 Agent Harness，哪些反模式必须绕开？架构选型决策树怎么走？</p>
+            <p class="chapter-card-focus" id="chapter-10-focus">十大反模式清单、Cache/Tool/Sandbox 选型矩阵、从 MVP 到 Durable 的演进路线</p>
+          </a>
+        </div>
+        <h2 id="learner-roadmap">四、学习者路线图：先啃哪些再动手写？</h2>
+        <p>如果你正在系统学习 Agent 架构设计并打算搭建自己的 Coding Agent，不建议一开始就陷入跨进程 RPC 或分布式热重载细节。建议先沿 <strong>Ch01 → Ch02 → Ch03 → Ch04 → Ch05</strong> 建立单机闭环的四大核心不变量，随后直接跳到 <a href="chapters/11-build-your-own-coding-agent.html">第 11 章实战代码</a> 亲手跑通全部组件，再回头精读 <strong>Ch06–Ch09</strong> 解决协议扩展、OS 沙箱隔离与持久化恢复。</p>
+        <div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">学习者路径图：从核心原理到亲手构建 Coding Agent</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart LR
+  S[&quot;导读：Agent = Model + Harness&quot;] --&gt; C1[&quot;Ch01 四大系统总架构对比&quot;]
+  C1 --&gt; Core[&quot;构建自建 Harness 必修（Phase 1）&quot;]
+  subgraph Core [&quot;构建自建 Harness 必修（Phase 1）&quot;]
+    direction TB
+    C2[&quot;Ch02 Agent Loop 双队列与断链修复&quot;] --&gt; C3[&quot;Ch03 并发读写屏障与输出截断&quot;]
+    C3 --&gt; C4[&quot;Ch04 KV-Cache 前缀与树状 JSONL&quot;]
+    C4 --&gt; C5[&quot;Ch05 Skills 渐进式披露与 Hooks&quot;]
+  end
+  Core --&gt; Adv[&quot;工业级深化（Phase 2）&quot;]
+  subgraph Adv [&quot;工业级深化（按需选修）&quot;]
+    direction TB
+    C6[&quot;Ch06 Wire/MCP/ACP 协议解耦&quot;] --&gt; C7[&quot;Ch07 OS 物理沙箱与双轴安全&quot;]
+    C7 --&gt; C8[&quot;Ch08 子代理隔离与 Durable 恢复&quot;]
+    C8 --&gt; C9[&quot;Ch09 差分 TUI 与配对 Eval&quot;]
+  end
+  Adv --&gt; C10[&quot;Ch10 十大反模式与选型树&quot;]
+  Core --&gt; C11[&quot;Ch11 实战：从零写出 700 行 Mini-Agent&quot;]
+  C10 --&gt; C11</pre>
+  </div>
+</div>
+        <h2 id="recommended-resources">五、延伸学习资料与权威博客推荐</h2>
+        <p>阅读源码之外，结合一线模型团队与协议社区的一手工程博客，能更快建立对 <strong>Agent Loop、Context Engineering、Sandbox 与 Evals</strong> 的全局直觉。下列外链均经过可访问性校验：</p>
+
+        <h3 class="resource-group-title" id="resources-anthropic">Anthropic 官方工程博客（Harness、Context 与 Evals 圣经）</h3>
+        <div class="resource-grid">
+          <a class="resource-card" href="https://www.anthropic.com/engineering/building-effective-agents" target="_blank" rel="noopener noreferrer">
+            <div class="resource-card-top"><span class="resource-tag">Anthropic</span><span class="resource-meta">对应 Ch01 · Ch02 · Ch10</span></div>
+            <strong class="resource-title">Building Effective Agents</strong>
+            <p class="resource-summary">区分确定性 Workflow 与自主 Agent 边界，提出从最简循环起步、用 ACI（Agent-Computer Interface）打磨工具接口的核心准则。</p>
+          </a>
+          <a class="resource-card" href="https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents" target="_blank" rel="noopener noreferrer">
+            <div class="resource-card-top"><span class="resource-tag">Anthropic</span><span class="resource-meta">对应 Ch04 · Ch05</span></div>
+            <strong class="resource-title">Effective Context Engineering for AI Agents</strong>
+            <p class="resource-summary">从 Prompt Engineering 升级到 Context Engineering：系统阐述高信噪比上下文预算、Just-in-Time 检索、Compaction 与结构化笔记记忆。</p>
+          </a>
+          <a class="resource-card" href="https://www.anthropic.com/engineering/multi-agent-research-system" target="_blank" rel="noopener noreferrer">
+            <div class="resource-card-top"><span class="resource-tag">Anthropic</span><span class="resource-meta">对应 Ch08</span></div>
+            <strong class="resource-title">How we built our multi-agent research system</strong>
+            <p class="resource-summary">Lead-Subagent 扇出隔离、Token 消耗权衡与并行研究恢复机制的真实生产复盘。</p>
+          </a>
+          <a class="resource-card" href="https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents" target="_blank" rel="noopener noreferrer">
+            <div class="resource-card-top"><span class="resource-tag">Anthropic</span><span class="resource-meta">对应 Ch09 · Ch10</span></div>
+            <strong class="resource-title">Demystifying evals for AI agents</strong>
+            <p class="resource-summary">Coding Agent 评测体系拆解：确定性 Grader、环境隔离、轨迹回放与避免过拟合的实用实践。</p>
+          </a>
+          <a class="resource-card" href="https://www.anthropic.com/engineering/claude-code-best-practices" target="_blank" rel="noopener noreferrer">
+            <div class="resource-card-top"><span class="resource-tag">Anthropic</span><span class="resource-meta">对应 Ch05 · Ch07 · Ch10</span></div>
+            <strong class="resource-title">Claude Code: Best practices for agentic coding</strong>
+            <p class="resource-summary"><code>CLAUDE.md</code> 层次记忆、先探索再编码、权限沙箱边界、子代理委派与验证闭环的官方一线实践。</p>
+          </a>
+        </div>
+
+        <h3 class="resource-group-title" id="resources-openai">OpenAI 官方工程博客（Codex Agent Loop 与 Harness）</h3>
+        <div class="resource-grid">
+          <a class="resource-card" href="https://openai.com/index/unrolling-the-codex-agent-loop/" target="_blank" rel="noopener noreferrer">
+            <div class="resource-card-top"><span class="resource-tag resource-tag--openai">OpenAI</span><span class="resource-meta">对应 Ch02 · Ch04</span></div>
+            <strong class="resource-title">Unrolling the Codex agent loop</strong>
+            <p class="resource-summary">揭秘 Codex 核心循环如何编排推理、工具调用、上下文窗口管理与 KV-Cache 友好前缀结构。</p>
+          </a>
+          <a class="resource-card" href="https://openai.com/index/unlocking-the-codex-harness/" target="_blank" rel="noopener noreferrer">
+            <div class="resource-card-top"><span class="resource-tag resource-tag--openai">OpenAI</span><span class="resource-meta">对应 Ch06 · Ch07</span></div>
+            <strong class="resource-title">Unlocking the Codex harness: how we built the App Server</strong>
+            <p class="resource-summary">详解 Codex 如何用 App Server 双向协议将核心 Harness 与 CLI / IDE / Web 多端 UI 彻底解耦。</p>
+          </a>
+        </div>
+
+        <h3 class="resource-group-title" id="resources-industry">工业界与社区深度剖析（KV-Cache、CodeMode 与 Pi 设计录）</h3>
+        <div class="resource-grid">
+          <a class="resource-card" href="https://manus.im/blog/Context-Engineering-for-AI-Agents-Lessons-from-Building-Manus" target="_blank" rel="noopener noreferrer">
+            <div class="resource-card-top"><span class="resource-tag resource-tag--industry">Manus</span><span class="resource-meta">对应 Ch03 · Ch04</span></div>
+            <strong class="resource-title">Context Engineering for AI Agents: Lessons from Building Manus</strong>
+            <p class="resource-summary">必读经典：Append-Only 前缀保持 KV-Cache 命中、用工具掩码而非删减工具集、把错误保留在上下文中抑制重复犯错。</p>
+          </a>
+          <a class="resource-card" href="https://blog.cloudflare.com/code-mode/" target="_blank" rel="noopener noreferrer">
+            <div class="resource-card-top"><span class="resource-tag resource-tag--industry">Cloudflare</span><span class="resource-meta">对应 Ch03</span></div>
+            <strong class="resource-title">Code Mode: the better way to use MCP</strong>
+            <p class="resource-summary">把数十个 MCP Tool 暴露为代码 API 供模型写一段 TypeScript 批量调用，消除多轮工具往返的 Context 膨胀。</p>
+          </a>
+          <a class="resource-card" href="https://mariozechner.at/posts/2025-11-30-pi-coding-agent/" target="_blank" rel="noopener noreferrer">
+            <div class="resource-card-top"><span class="resource-tag resource-tag--industry">Pi 作者</span><span class="resource-meta">对应 Ch01 · Ch03 · Ch05</span></div>
+            <strong class="resource-title">What I learned building an opinionated and minimal coding agent</strong>
+            <p class="resource-summary">Pi 作者 Mario Zechner 阐述为何砍掉繁重内置工具，只保留 read / write / edit / bash 四件套与极致克制的 Core Loop。</p>
+          </a>
+          <a class="resource-card" href="https://lilianweng.github.io/posts/2023-06-23-agent/" target="_blank" rel="noopener noreferrer">
+            <div class="resource-card-top"><span class="resource-tag resource-tag--industry">综述经典</span><span class="resource-meta">对应 Ch01 · Ch04</span></div>
+            <strong class="resource-title">LLM Powered Autonomous Agents (Lilian Weng)</strong>
+            <p class="resource-summary">系统梳理 Planning、Memory 与 Tool Use 三大基石，适合对照理解早期的 ReAct/Reflexion 怎样演化为现代 Harness。</p>
+          </a>
+        </div>
+
+        <h3 class="resource-group-title" id="resources-protocols-repos">官方协议规范与四大系统源码仓库</h3>
+        <div class="resource-grid">
+          <a class="resource-card" href="https://modelcontextprotocol.io/docs/getting-started/intro" target="_blank" rel="noopener noreferrer">
+            <div class="resource-card-top"><span class="resource-tag resource-tag--repo">协议规范</span><span class="resource-meta">对应 Ch06</span></div>
+            <strong class="resource-title">Model Context Protocol (MCP) Architecture &amp; Spec</strong>
+            <p class="resource-summary">AI 工具与资源接入标准：Hosts / Clients / Servers 模型与 stdio / Streamable HTTP 传输约定。</p>
+          </a>
+          <a class="resource-card" href="https://agentclientprotocol.com/" target="_blank" rel="noopener noreferrer">
+            <div class="resource-card-top"><span class="resource-tag resource-tag--repo">协议规范</span><span class="resource-meta">对应 Ch06 · Ch09</span></div>
+            <strong class="resource-title">Agent Client Protocol (ACP)</strong>
+            <p class="resource-summary">编辑器与后端 Coding Agent 之间的标准化客户端协议，解耦 IDE UI 与 Agent 运行时。</p>
+          </a>
+          <a class="resource-card" href="https://code.claude.com/docs/en/overview" target="_blank" rel="noopener noreferrer">
+            <div class="resource-card-top"><span class="resource-tag resource-tag--repo">官方文档</span><span class="resource-meta">Claude Code</span></div>
+            <strong class="resource-title">Claude Code Overview &amp; 官方仓库</strong>
+            <p class="resource-summary">官方架构概览与 Hooks/Plugins 契约；源码参考 <span class="resource-meta">github.com/anthropics/claude-code</span>。</p>
+          </a>
+          <a class="resource-card" href="https://developers.openai.com/codex/" target="_blank" rel="noopener noreferrer">
+            <div class="resource-card-top"><span class="resource-tag resource-tag--repo">官方文档</span><span class="resource-meta">OpenAI Codex</span></div>
+            <strong class="resource-title">OpenAI Codex Developers Docs &amp; Repo</strong>
+            <p class="resource-summary">Codex CLI/IDE/Cloud 全家桶文档；Rust 核心源码位于 <span class="resource-meta">github.com/openai/codex</span>。</p>
+          </a>
+          <a class="resource-card" href="https://pi.dev/" target="_blank" rel="noopener noreferrer">
+            <div class="resource-card-top"><span class="resource-tag resource-tag--repo">官方文档</span><span class="resource-meta">Pi Coding Agent</span></div>
+            <strong class="resource-title">Pi Official Site &amp; earendil-works/pi</strong>
+            <p class="resource-summary">Pi 文档与模块总览；完整 TypeScript Monorepo 源码位于 <span class="resource-meta">github.com/earendil-works/pi</span>。</p>
+          </a>
+          <a class="resource-card" href="https://github.com/deepseek-ai/deepseek-harness" target="_blank" rel="noopener noreferrer">
+            <div class="resource-card-top"><span class="resource-tag resource-tag--repo">开源仓库</span><span class="resource-meta">DeepSeek Harness</span></div>
+            <strong class="resource-title">deepseek-ai/deepseek-harness</strong>
+            <p class="resource-summary">Python 异步轻量研究型 Harness，聚焦 Prompt Cache、Evals 与极简工程脚手架。</p>
+          </a>
+        </div>
+        <p>此外，本教程配套的开源实战仓库与社区逆向参考：<a href="https://github.com/xzwsloser/mini-agent" target="_blank" rel="noopener noreferrer"><code>xzwsloser/mini-agent</code>（第 11 章完整源码与 GitHub Pages 文档）</a>、<a href="https://github.com/alejandrobalderas/claude-code-from-source" target="_blank" rel="noopener noreferrer"><code>claude-code-from-source</code></a>。</p>
+
+        <h2 id="evidence-discipline">六、阅读证据边界声明（Evidence Discipline）</h2>
+        <p>为确保所有结论严谨可溯源，本手册严格区分两类源码证据：</p>
+        <ol type="1">
+          <li><strong>直接源码验证（Direct Source）</strong>：<code>Pi</code>（commit <code>c61040c27</code>）、<code>OpenAI Codex</code>（commit <code>e1e967cd4</code>）、<code>DeepSeek Harness</code>（commit <code>841f76d3c</code>）以及 <code>Claude Code</code> 官方公开仓库（commit <code>cd0d91754</code>，含 <code>.claude-plugin</code>、<code>examples/settings</code>、<code>examples/hooks</code>、<code>mods/types/claude-code.d.ts</code>、<code>CHANGELOG.md</code>）均来自本地完整代码静态剖析，所有文件路径与符号名均一一核实。</li>
+          <li><strong>逆向重构参考（Community Reconstruction）</strong>：<code>Claude Code</code> 未开源的内部核心循环（如 <code>query.ts</code>、<code>StreamingToolExecutor</code>、<code>microcompact</code> 等内部实现细节）参考社区源码分析重构仓库 <code>claude-code-from-source</code>（commit <code>a6d5e452a</code>）及 Anthropic 官方工程博客，文中引用时均明确标注「重构分析」以区分官方公开契约。</li>
+        </ol>
+
+        <nav class="chapter-nav" aria-label="相邻章节">
+          <a href="chapters/01-philosophy-and-architecture.html" rel="next">
+            <span class="chapter-nav-label">下一章</span>
+            <span class="chapter-nav-title">第 01 章：设计哲学与总体架构</span>
+          </a>
+        </nav>
+      </article>
+    </main>
+
+    <aside class="toc-panel">
+      <nav aria-labelledby="toc-heading">
+        <p class="toc-heading" id="toc-heading">本页目录</p>
+        <ul class="toc-list" id="toc-list">
+        <li class="toc-level-2"><a href="#why-harness">一、为什么不能只看 Prompt，而要研究 Harness？</a></li>
+        <li class="toc-level-2"><a href="#gene-matrix">二、四大系统架构基因总表</a></li>
+        <li class="toc-level-2"><a href="#learning-path">三、全书章节导航与学习路线</a></li>
+        <li class="toc-level-2"><a href="#learner-roadmap">四、学习者路线图：先啃哪些再动手写？</a></li>
+        <li class="toc-level-2"><a href="#recommended-resources">五、延伸学习资料与权威博客推荐</a></li>
+        <li class="toc-level-2"><a href="#evidence-discipline">六、阅读证据边界声明（Evidence Discipline）</a></li>
+      </ul>
+      </nav>
+    </aside>
+  </div>
+</body>
+</html>

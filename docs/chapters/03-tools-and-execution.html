@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>第 03 章：工具系统、执行调度与 CodeMode</title>
+  <script src="../assets/mermaid.min.js"></script>
+  <script src="../assets/app.js"></script>
+  <link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">跳到正文</a>
+  <div class="reading-progress" aria-hidden="true"></div>
+  <header class="mobile-header">
+    <button class="sidebar-toggle" id="sidebar-toggle" type="button" aria-label="打开章节目录" aria-controls="sidebar" aria-expanded="false">☰</button>
+    <a class="mobile-title" href="../index.html">Agent Harness 架构深潜</a>
+    <div class="theme-mobile-slot"></div>
+  </header>
+
+  <div class="page-shell">
+    <div class="sidebar-backdrop" hidden aria-hidden="true"></div>
+    <aside class="sidebar" id="sidebar" aria-labelledby="sidebar-title">
+      <button class="sidebar-close" type="button" aria-label="关闭章节目录">×</button>
+      <header class="sidebar-brand">
+        <a class="brand-title" id="sidebar-title" href="../index.html">Agent Harness 架构深潜</a>
+        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code</span>
+      </header>
+      <div class="sidebar-tools">
+        <input id="sidebar-filter" type="search" placeholder="搜索章节" aria-label="搜索章节" aria-controls="chapter-list" autocomplete="off">
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="深色主题" aria-pressed="false" title="切换到深色主题">☀</button>
+      </div>
+      <nav aria-label="全书章节">
+                <ol id="chapter-list">
+          <li><a class="nav-link" href="../index.html"><span class="nav-number" aria-hidden="true">—</span><span>导读与全景</span></a></li>
+          <li><a class="nav-link" href="./01-philosophy-and-architecture.html"><span class="nav-number">01</span><span>设计哲学与总体架构</span></a></li>
+          <li><a class="nav-link" href="./02-agent-loop.html"><span class="nav-number">02</span><span>Agent Loop 与控制流状态机</span></a></li>
+          <li><a class="nav-link active" href="./03-tools-and-execution.html" aria-current="page"><span class="nav-number">03</span><span>工具系统、执行调度与 CodeMode</span></a></li>
+          <li><a class="nav-link" href="./04-context-memory-sessions.html"><span class="nav-number">04</span><span>上下文工程、记忆系统与树状会话</span></a></li>
+          <li><a class="nav-link" href="./05-skills-and-plugins.html"><span class="nav-number">05</span><span>Skills 渐进式披露与插件化架构</span></a></li>
+          <li><a class="nav-link" href="./06-protocols.html"><span class="nav-number">06</span><span>交互协议栈：LLM Wire、MCP、ACP 与 RPC</span></a></li>
+          <li><a class="nav-link" href="./07-security-and-sandboxing.html"><span class="nav-number">07</span><span>安全模型、沙箱隔离与权限边界</span></a></li>
+          <li><a class="nav-link" href="./08-multi-agent-and-durability.html"><span class="nav-number">08</span><span>多 Agent 协作、子代理与持久化执行</span></a></li>
+          <li><a class="nav-link" href="./09-tui-telemetry-evals.html"><span class="nav-number">09</span><span>终端渲染、可观测性与评测闭环</span></a></li>
+          <li><a class="nav-link" href="./10-engineering-playbook.html"><span class="nav-number">10</span><span>生产级 Agent Harness 工程手册</span></a></li>
+          <li><a class="nav-link" href="./11-build-your-own-coding-agent.html"><span class="nav-number">11</span><span>实战：从零搭建 Coding Agent</span></a></li>
+        </ol>
+        <p class="sidebar-empty" role="status" hidden>没有匹配的章节</p>
+      </nav>
+      <a class="sidebar-repo-link" href="https://github.com/xzwsloser/mini-agent" target="_blank" rel="noopener noreferrer">↗ GitHub 源码 &amp; mini-agent</a>
+    </aside>
+
+    <main class="content-wrap" id="main-content" tabindex="-1">
+      <article class="main-article">
+        <header class="article-header">
+          <p class="article-meta"><span class="chapter-badge">CHAPTER 03</span><span class="reading-meta">全书 11 章</span></p>
+          <h1>第 03 章：工具系统、执行调度与 CodeMode</h1>
+        </header>
+        <h2 id="tool-execution-pipeline">一、核心命题：工具不是函数表，而是「并发屏障 + 沙箱契约 + 上下文阀门」</h2>
+        <aside class="callout callout-insight">
+          <div class="callout-title">结论先行：</div>
+          <div class="callout-body">
+            <p>模型能调用的工具越多、单次返回的结果越大，Agent 越容易在「动作空间选择」与「上下文信噪比」上同时崩塌。成熟 Harness 中的工具系统绝不只是一张 <code>Map&lt;name, fn&gt;</code>，而是一条由<strong>发现路由（Discovery）→ 校验与门控（Validation &amp; Gate）→ 读写并发调度（Concurrency Barrier）→ 执行隔离（Execution Backend）→ 输出预算与卸载（Output Guard &amp; Offload）</strong>组成的五段式流水线。更进一步，<strong>CodeMode / PTC（Programmatic Tool Calling）</strong> 正在把「逐次 JSON 往返调用工具」改写为「沙箱内单次生成并执行编排脚本」，从根本上重构了高扇出任务的 Token 与延迟曲线。</p>
+          </div>
+        </aside>
+        <figure class="diagram-figure">
+          <div class="diagram-frame">
+            <img src="../assets/images/03-tool-pipeline-and-scheduling.png" alt="工具调用五段式流水线与调度模型" data-zoomable loading="lazy" width="1376" height="768" decoding="async" />
+            <span class="diagram-zoom-hint">点击放大架构图</span>
+          </div>
+          <figcaption><strong>图 03 导读</strong>：工具调用链路必须解决三个核心冲突：(1) 注册阶段如何在几十上百个能力之间避免初始 Schema 撑爆上下文与破坏前缀缓存；(2) 调度阶段如何让只读探索充分并行，同时对文件写入与进程副作用施加排他屏障；(3) 返回阶段如何把动辄数兆的构建日志拦在上下文窗口之外，仅留高信号摘要。</figcaption>
+        </figure>
+        <hr />
+        <h2 id="tool-design-evolution">二、设计思想演化：4 工具极简主义 vs 40+ 专精工具 vs CodeAct</h2>
+        <p>围绕「应该给模型多少个工具」，四大系统折射出三条截然不同的工程判断：</p>
+        <ol type="1">
+          <li><strong>Pi 的「4 工具正交基线」</strong>：<code>DEFAULT_TOOL_NAMES</code> 仅包含 <code>read</code>、<code>bash</code>、<code>edit</code>、<code>write</code>（<a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/settings-manager.ts#L86" target="_blank" rel="noopener noreferrer">settings-manager.ts</a>）。Mario Zechner 的核心论证是：前沿模型已经极度擅长用 <code>bash</code> 组合 <code>rg</code>、<code>find</code>、<code>git</code> 等成熟 CLI 工具；额外塞入几十个自定义搜索或 Git 封装工具只会带来同义歧义、拉低 KV-Cache 复用率。</li>
+          <li><strong>Claude Code 的「40+ 窄语义专精工具 + <code>ToolSearch</code>」</strong>：重构源码显示其全量目录超过 40 个专用工具（<code>Read</code>、<code>Edit</code>、<code>Write</code>、<code>Grep</code>、<code>Glob</code>、<code>Bash</code>、<code>Agent</code> 等），官方变更日志也确认了 <code>Grep</code>/<code>Glob</code> 基于 <code>ripgrep</code> 的结构化分页与 <code>ToolSearch</code> 延迟加载。窄工具的好处是 Harness 可以对每个工具定制<strong>精确权限规则（如只读 vs 写）、定制并发属性、定制前端渲染卡片与截断策略</strong>——代价则是必须维护复杂的策略交互矩阵与 <code>defer_loading</code> 发现机制。</li>
+          <li><strong>Cloudflare / Anthropic / Pi / DSH 的「CodeMode / PTC」</strong>：正如 Cloudflare 在其 Code Mode 工程博客与学术界 <em>CodeAct</em> 论文所证明的：<strong>大模型写 TypeScript/Python 循环与过滤代码的能力，远强于通过十几个回合的 JSON-RPC 往返充当人肉胶水</strong>。与其让模型调用 <code>listIssues</code> → 把 500 条 JSON 吐回上下文 → 再调 10 次 <code>getIssue</code>，不如只暴露 <code>run_code</code> / Typed SDK，让模型一次写出 <code>Promise.all</code> 并只 <code>console.log</code> 最终摘要。</li>
+        </ol>
+        <hr />
+        <h2 id="per-system-tool-flowcharts">四大系统工具调度与执行流水线（Mermaid）</h2>
+        <p>在同一个 Turn 模型并发吐出多个工具调用（如 <code>[Read, Grep, Edit, Read]</code>）时，四套系统分别给出了不同的并发粒度与安全隔离路径：</p>
+        <div class="code-tabs" data-tabs>
+  <div class="code-tab-list" role="tablist">
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="t-pi">Pi 工具调度与 CodeMode</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="t-codex">Codex `RwLock` 调度</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="t-dsh">DeepSeek `ToolStep` 管线</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="t-claude">Claude 邻接安全分批</button>
+  </div>
+  <div class="code-tab-panel active" data-panel="t-pi"><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">Pi executeToolCalls() 与 QuickJS CodeMode 路径</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart TD
+  TC([&quot;AssistantMessage toolCalls&quot;]) --&gt; LenCheck{&quot;stopReason === &#x27;length&#x27;?&quot;}
+  LenCheck -- &quot;Yes&quot; --&gt; Reject[&quot;failToolCallsFromTruncatedMessage()&quot;]
+  LenCheck -- &quot;No&quot; --&gt; SeqCheck{&quot;任一工具 executionMode===&#x27;sequential&#x27;?&quot;}
+  SeqCheck -- &quot;Yes&quot; --&gt; Serial[&quot;整批顺序执行 executeToolCallsSequential()&quot;]
+  SeqCheck -- &quot;No&quot; --&gt; Parallel[&quot;executeToolCallsParallel() 并发 + withFileMutationQueue 写锁&quot;]
+  Serial --&gt; Pipe[&quot;prepareArgs -&gt; validateToolArguments -&gt; beforeToolCall -&gt; execute&quot;]
+  Parallel --&gt; Pipe
+  Pipe --&gt; Mode{&quot;普通工具 or CodeMode?&quot;}
+  Mode -- &quot;普通&quot; --&gt; Trunc[&quot;truncateHead/Tail (2000行/50KiB) + spill file&quot;]
+  Mode -- &quot;CodeMode&quot; --&gt; QuickJS[&quot;QuickJS WASM Isolate / Cloudflare 独立 DO&quot;]
+  QuickJS --&gt; Journal[&quot;CodemodeJournalDoc 记账 -&gt; 摘要返回&quot;]</pre>
+  </div>
+</div></div>
+  <div class="code-tab-panel" data-panel="t-codex" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">Codex ToolCallRuntime + FuturesOrdered 调度流水线</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart LR
+  Calls([&quot;Model Tool Calls&quot;]) --&gt; Spawn[&quot;tokio::spawn + FuturesOrdered 保序队列&quot;]
+  Spawn --&gt; Ready[&quot;tool_runtime.wait_until_ready()&quot;]
+  Ready --&gt; Lock{&quot;supports_parallel_tool_calls()?&quot;}
+  Lock -- &quot;true (Read/ViewImage/readOnly MCP)&quot; --&gt; RLock[&quot;lock.read().await 共享读锁&quot;]
+  Lock -- &quot;false (ApplyPatch/Exec/Write)&quot; --&gt; WLock[&quot;lock.write().await 排他写锁&quot;]
+  RLock --&gt; Orch[&quot;ToolOrchestrator::run() 审批与沙箱&quot;]
+  WLock --&gt; Orch
+  Orch --&gt; Cap[&quot;DEFAULT_MAX_OUTPUT_TOKENS (10,000) 截断&quot;]
+  Cap --&gt; Drain[&quot;按 FuturesOrdered 原始顺序写入历史&quot;]</pre>
+  </div>
+</div></div>
+  <div class="code-tab-panel" data-panel="t-dsh" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">DeepSeek ToolStep 快照 + Pipeline + Native/PTC</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart TD
+  Reg[&quot;ToolsService.setRoot(Native | PTC)&quot;] --&gt; Cap[&quot;ToolStep.capture() 冻结本步可见工具&quot;]
+  Cap --&gt; Call[&quot;模型调用抵达 ToolsService.execute()&quot;]
+  Call --&gt; Verify{&quot;ToolStep.declares(def) 引用一致?&quot;}
+  Verify -- &quot;False (热重载后被撤回)&quot; --&gt; Err[&quot;拒绝执行 UNKNOWN_TOOL&quot;]
+  Verify -- &quot;True&quot; --&gt; Batch[&quot;executeToolBatch() 受并发上限调度&quot;]
+  Batch --&gt; Pre[&quot;tools/pre-execute -&gt; ApprovalService&quot;]
+  Pre --&gt; Run[&quot;tools/execute (Native 或 PTC ProgramWorker)&quot;]
+  Run --&gt; Post[&quot;结果投影 -&gt; tools/post-execute -&gt; BatchSettlement&quot;]</pre>
+  </div>
+</div></div>
+  <div class="code-tab-panel" data-panel="t-claude" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">Claude Code partitionToolCalls() + 流式执行器</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart LR
+  Stream([&quot;流式闭合 tool_use 块&quot;]) --&gt; Parse[&quot;Zod safeParse() + isConcurrencySafe()&quot;]
+  Parse -- &quot;安全: Read/Grep/只读Bash&quot; --&gt; CurBatch{&quot;当前活跃批全安全?&quot;}
+  CurBatch -- &quot;Yes (且 &lt; 上限10)&quot; --&gt; Join[&quot;并入并发批次执行&quot;]
+  CurBatch -- &quot;No (写屏障阻断)&quot; --&gt; Wait[&quot;排队等待屏障清零&quot;]
+  Parse -- &quot;不安全: Edit/Write/可变Bash&quot; --&gt; Barrier[&quot;等待活跃安全批完成 -&gt; 独占串行执行&quot;]
+  Join --&gt; Budget[&quot;maxResultSizeChars 阈值检查&quot;]
+  Barrier --&gt; Budget
+  Budget -- &quot;超限&quot; --&gt; Offload[&quot;落盘 + 返回 &amp;lt;persisted-output&amp;gt; 预览&quot;]
+  Budget -- &quot;未超&quot; --&gt; Return[&quot;tool_result 返回 query()&quot;]</pre>
+  </div>
+</div></div>
+</div>
+        <h2 id="four-tool-schedulers">三、四大系统工具调度与输出防护源码解剖</h2>
+        <h3 id="pi-tool-scheduling">1. Pi：整轮串行退化、文件写锁队列与 <code>pi-codemode</code> QuickJS 隔离</h3>
+        <ul>
+          <li><strong>4 工具精巧实现（<code>packages/coding-agent/src/core/tools/</code>）</strong>：
+            <ul>
+              <li><code>read.ts</code>：支持按 1-based <code>offset</code>/<code>limit</code> 流式读取，遇截断会在返回中明确提示模型下一行 <code>offset</code>，若首行即超限则输出独立诊断；图像走独立多模态分支。</li>
+              <li><code>write.ts</code> 与 <code>edit.ts</code>：共用进程内 <code>withFileMutationQueue</code>（<a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/tools/file-mutation-queue.ts#L32" target="_blank" rel="noopener noreferrer">file-mutation-queue.ts</a>）序列化同一文件的写操作；<code>edit</code> 先通过 <code>fuzzyFindText</code>（精确匹配优先 + 规范化回退）定位并拒绝重叠或歧义替换，再计算 Diff 落盘。</li>
+              <li><code>bash.ts</code>：通过 <code>OutputAccumulator</code> 节流推送终端进度，在中止或超时时向整个进程树发送终止信号。</li>
+            </ul>
+          </li>
+          <li><strong>并发调度模型的取舍</strong>：在 <a href="https://github.com/earendil-works/pi/blob/main/packages/agent/src/agent-loop.ts#L481" target="_blank" rel="noopener noreferrer">agent-loop.ts</a> 中，Pi 对同一批工具调用默认并行；但只要批次中<strong>任意一个</strong>工具声明了 <code>executionMode: "sequential"</code>，<strong>整轮（whole round）都会退化为串行执行</strong>。这极大简化了语义推理，但也存在一条源码级隐患：由于标准 <code>read</code> 默认并行而同一批次的 <code>edit</code> 若未锁住同批并发 <code>read</code>，<code>read</code> 与 <code>edit</code> 之间仍可能出现进程内竞态。</li>
+          <li><strong>双边界输出防护</strong>：<a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/tools/truncate.ts#L11" target="_blank" rel="noopener noreferrer">truncate.ts</a> 对工具文本强制实施 <strong>2,000 行 / 50 KiB UTF-8</strong> 默认上限（<code>truncateHead</code> / <code>truncateTail</code> / <code>truncateLine</code>），超出部分溢出到临时文件并返回文件路径。而 <a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/output-guard.ts#L45" target="_blank" rel="noopener noreferrer">output-guard.ts</a> 则负责保护协议通道本身：在 JSON/RPC 模式下劫持误写到 <code>process.stdout</code> 的杂散输出并重定向到 <code>stderr</code>。</li>
+          <li><strong>嵌套调用配额与 <code>pi-codemode</code></strong>：<code>ctx.executeTool()</code> 经由 <a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/nested-tool-calls.ts#L23" target="_blank" rel="noopener noreferrer">nested-tool-calls.ts</a> 走完整校验与钩子链路，并对审计记录施加硬上限（最多 256 次调用、单次参数 8 KiB、总参数 32 KiB、单条错误 500 字符）。而 <a href="https://github.com/earendil-works/pi/blob/main/packages/codemode/README.md#L137" target="_blank" rel="noopener noreferrer">packages/codemode</a> 更将代码执行推入 <strong>QuickJS WASM 沙箱</strong>：模型看到的是 <code>declarations.ts</code> 生成的精简 TypeScript 类型签名；在 Cloudflare 部署实测中，把一个 <strong>10 秒 CPU 密集脚本</strong>从会话对象/Dynamic Worker 拆到独立 Worker 的 <code>CodemodeSandboxDurableObject</code> 执行，将主会话阻塞延迟从 <strong>~10 秒降到了 ~50 毫秒</strong>。</li>
+        </ul>
+        <h3 id="codex-tool-scheduling">2. OpenAI Codex：<code>RwLock</code> 读写锁、<code>FuturesOrdered</code> 与 Unified Exec</h3>
+        <ul>
+          <li><strong>粗粒度读写锁调度</strong>：在 <a href="https://github.com/openai/codex/blob/main/codex-rs/core/src/tools/parallel.rs#L323" target="_blank" rel="noopener noreferrer">tools/parallel.rs</a> 中，<code>ToolCallRuntime</code> 持有一个 <code>Arc&lt;RwLock&lt;()&gt;&gt;</code>。凡是实现 <code>ToolExecutor::supports_parallel_tool_calls() == true</code> 的工具（如 <code>ViewImageHandler</code> 或标记 <code>read_only_hint</code> 的 MCP 工具）获取共享读锁；其余（默认 <code>false</code>，如 <code>ApplyPatchHandler</code>、<code>ExecCommandHandler</code>）获取排他写锁。</li>
+          <li><strong>异步派发与保序回填</strong>：在 <a href="https://github.com/openai/codex/blob/main/codex-rs/core/src/session/turn.rs#L3282" target="_blank" rel="noopener noreferrer">session/turn.rs</a> 中，工具调用可随响应项流式启动，并通过 <code>FuturesOrdered</code> 保证返回给模型历史的结果严格保持模型发出调用的原始顺序——既并发掩盖延迟，又防止打乱上下文顺序（代价是前序慢调用可能造成队头阻塞）。</li>
+          <li><strong>可恢复交互式进程（Unified Exec）与截断</strong>：<code>UnifiedExecProcessManager</code> 允许 <code>exec_command</code> 启动带有 PTY 的长驻后台进程并返回逻辑句柄，模型后续可通过 <code>write_stdin</code> 继续向同一进程喂入输入（如调试器或交互式 CLI）。输出收集受 <code>DEFAULT_MAX_OUTPUT_TOKENS</code>（默认 <strong>10,000 tokens</strong>）约束；而 <code>ApplyPatchFailure</code> 会显式携带多 hunk 补丁中「已经成功应用的局部变更」，避免模型盲目重试破坏文件。</li>
+        </ul>
+        <h3 id="deepseek-tool-scheduling">3. DeepSeek Harness：<code>ToolStep</code> 快照防篡权与 <code>PTC</code> 可编程注册表</h3>
+        <ul>
+          <li><strong>不可变 Step 授权快照</strong>：由于 DSH 支持运行时热重载插件，<a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/core/tools/src/step.ts#L15" target="_blank" rel="noopener noreferrer">tools/src/step.ts</a> 中的 <code>ToolStep.capture()</code> 在请求发送前把当时展示给模型的工具精确集合与定义固定下来。若中途插件更新了同名工具，旧 Step 尚未执行完的调用不会偷偷用新定义顶替执行。</li>
+          <li><strong>双模式注册表根</strong>：<code>ToolsService.setRoot()</code> 允许按配置把底层根从 <code>NativeToolRegistry</code> 切换为 <code>PtcToolRegistry</code>（<a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/core/tool-registry-ptc/src/index.ts#L219" target="_blank" rel="noopener noreferrer">tool-registry-ptc</a>），后者向模型仅暴露 <code>run_code</code>，并把其余注册工具投影为独立隔离 Node Worker（<code>ptc-runtime-node</code> <code>ProgramWorker.start()</code>）内的可编程函数调用。</li>
+        </ul>
+        <h3 id="claude-code-tool-scheduling">4. Claude Code：邻接分批屏障（Adjacent Safe Batching）与流式执行器</h3>
+        <ul>
+          <li><strong>邻接屏障算法</strong>：根据重构研究 <code>book/ch07-concurrency.md</code>，<code>partitionToolCalls()</code> 扫描模型发出的工具序列时，把<strong>连续的并发安全工具</strong>（如 <code>Read</code>、<code>Grep</code>、<code>Glob</code>、只读判定通过的 <code>Bash</code>）合并为同一并发批次（历史上限 10）；一旦遇到非并发安全工具（<code>Edit</code>、<code>Write</code>、未知或解析失败的调用），立刻构成一个<strong>排他屏障（Barrier）</strong>。对于序列 <code>[Read, Grep, Edit, Read]</code>，前两个并发执行，<code>Edit</code> 独占等待前两者完成后执行，最后一个 <code>Read</code> 在 <code>Edit</code> 结束后启动。这比 Pi 的「一粒老鼠屎坏一锅汤（全轮串行）」保留了更高的批内并行度。</li>
+          <li><strong>输出预算与持久化卸载</strong>：重构与官方 <code>CHANGELOG.md</code> 均表明其对 <code>Bash</code> 与子任务输出施加字符阈值（<code>bashOutputMaxChars</code>、<code>taskOutputMaxChars</code>），超限结果卸载为磁盘文件并在上下文中仅返回 <code>&lt;persisted-output&gt;</code> 预览与文件路径，且 <code>Read</code> 工具读取已卸载文件时具备源头限流，防止二次卸载套娃。</li>
+        </ul>
+        <hr />
+        <h2 id="tool-scheduling-code">四、四大系统工具架构核心片段对照</h2>
+        <div class="code-tabs" data-tabs>
+  <div class="code-tab-list" role="tablist">
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi">Pi (`agent-loop.ts`:518 &amp; `truncate.ts`)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (`parallel.rs`:343-358)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (`tools/src/step.ts`:15-46)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude (`ch07-concurrency.md`:25-41)</button>
+  </div>
+  <div class="code-tab-panel active" data-panel="pi"><pre><code class="language-ts">// packages/agent/src/agent-loop.ts:518-533 (整批判定并发或串行)
+async function executeToolCalls(
+  currentContext: AgentContext,
+  assistantMessage: AssistantMessage,
+  config: AgentLoopConfig,
+  signal: AbortSignal | undefined,
+  emit: AgentEventSink,
+): Promise&lt;ExecutedToolCallBatch&gt; {
+  const toolCalls = assistantMessage.content.filter((c) =&gt; c.type === &quot;toolCall&quot;);
+  const hasSequentialToolCall = toolCalls.some(
+    (tc) =&gt; currentContext.tools?.find((t) =&gt; t.name === tc.name)?.executionMode === &quot;sequential&quot;,
+  );
+  if (config.toolExecution === &quot;sequential&quot; || hasSequentialToolCall) {
+    return executeToolCallsSequential(currentContext, assistantMessage, toolCalls, config, signal, emit);
+  }
+  return executeToolCallsParallel(currentContext, assistantMessage, toolCalls, config, signal, emit);
+}
+// packages/coding-agent/src/core/tools/file-mutation-queue.ts:32
+// write.ts 与 edit.ts 共用 withFileMutationQueue()，对同一文件路径序列化落盘</code></pre></div>
+  <div class="code-tab-panel" data-panel="codex" hidden><pre><code class="language-rust">// codex-rs/core/src/tools/parallel.rs:343-358 (基于 tokio::sync::RwLock 的并发/排他控制)
+let admission_started = Instant::now();
+let guard = if supports_parallel {
+    Either::Left(
+        lock.read()
+            .instrument(trace_span!(&quot;tool_dispatch.parallel_lock&quot;))
+            .await,
+    )
+} else {
+    Either::Right(
+        lock.write()
+            .instrument(trace_span!(&quot;tool_dispatch.exclusive_lock&quot;))
+            .await,
+    )
+};
+(guard, admission_started)
+// 外层 session/turn.rs:3282 使用 FuturesOrdered 收集，保证返回模型历史顺序与调用顺序一致</code></pre></div>
+  <div class="code-tab-panel" data-panel="dsh" hidden><pre><code class="language-ts">// packages/core/tools/src/step.ts:15-46 (不可变 Step 快照防止热重载越权)
+export class ToolStep {
+  private readonly entries: ReadonlyMap&lt;string, ToolDefinition&gt;
+
+  private constructor(readonly agent: Agent, declarations: readonly ToolDefinition[]) {
+    this.entries = new Map(declarations.map(definition =&gt; [definition.name, definition]))
+  }
+
+  static capture(tools: Pick&lt;ToolRegistry, &#x27;getAll&#x27;&gt;, agent: Agent): ToolStep {
+    return new ToolStep(agent, resolveToolList(tools.getAll(agent)))
+  }
+
+  // 通过对象引用全等校验：即使插件热替换了同名工具，旧 Step 未执行的调用也绝不静默切换实现
+  declares(definition: ToolDefinition): boolean {
+    return this.entries.get(definition.name) === definition
+  }
+}</code></pre></div>
+  <div class="code-tab-panel" data-panel="claude" hidden><pre><code class="language-ts">// Reconstruction: refs/claude-code-from-source/book/ch07-concurrency.md:25-41
+// 邻接安全分批算法：将连续只读工具合并，写工具自然切分出排他屏障
+type Group = { parallel: boolean; calls: ToolCall[] };
+
+function groupBySafety(calls: ToolCall[], registry: ToolRegistry): Group[] {
+  return calls.reduce((groups, call) =&gt; {
+    const def = registry.lookup(call.name);
+    const input = def?.schema.safeParse(call.input);
+    // Fail-closed：参数解析失败或分类函数抛错一律退化为串行
+    const safe = input?.success ? tryCatch(() =&gt; def.isParallelSafe(input.data), false) : false;
+    if (safe &amp;&amp; groups.at(-1)?.parallel) {
+      groups.at(-1)!.calls.push(call);
+    } else {
+      groups.push({ parallel: safe, calls: [call] });
+    }
+    return groups;
+  }, [] as Group[]);
+}</code></pre></div>
+</div>
+        <hr />
+        <h2 id="tool-tradeoffs">五、系统工程权衡与反模式警示</h2>
+        <aside class="callout callout-insight">
+          <div class="callout-title">核心洞察：只读注解（<code>readOnlyHint</code>）是信任边界，不是物理保证</div>
+          <div class="callout-body">
+            <p>无论是 Codex 对 MCP 工具的并行准入、还是 Claude Code 的并发批次划分，都高度依赖工具元数据声明的 <code>readOnlyHint</code> 或命令静态解析。但一个声明为「只读」的第三方 MCP Server 内部完全可能去写数据库或触发副作用；而在 <code>bash</code> 中，看似无害的查询命令也可能伴随重定向写文件。<strong>并发锁保护的是进程内可预测序，而非真正的隔离边界</strong>。</p>
+          </div>
+        </aside>
+        <aside class="callout callout-antipattern">
+          <div class="callout-title">反模式警示：把长文本输出或全量 MCP 列表直接灌入工具上下文</div>
+          <div class="callout-body">
+            <p>未做行/字节截断的 <code>grep</code> 或 <code>cat</code> 只需一次就能吃光 128K 窗口；而把 50 个 MCP Server 的全量 JSON Schema 全部塞入首轮 <code>tools</code> 数组，不仅消耗数万 Token，还会导致模型工具选择准确率断崖下降。生产级 Harness 必须三管齐下：<strong>前端 ToolSearch / 延迟加载 + 后端截断落盘（Dual-Form Offload）+ 高扇出任务转入 CodeMode / PTC 沙箱</strong>。</p>
+          </div>
+        </aside>
+        <section class="learner-box" aria-label="学习者视角总结">
+  <div class="learner-box-header">
+    <h3 class="learner-box-title">学习者视角：重点掌握、直接复用与初期取舍</h3>
+  </div>
+  <div class="learner-grid">
+    <div class="learner-col learner-col--core">
+      <h4>必须吃透的核心不变量</h4>
+      <ul><li><strong>工具输出必须有硬边界（Output Guard）</strong>：从第 1 天起加上 2000 行 / 50 KiB UTF-8 截断 + 临时文件落盘，否则一次失败构建日志就会爆掉窗口。</li><li><strong>并发不等于无序</strong>：无论底层并行跑得多快，回填进会话历史的 <code>toolResult</code> 顺序必须严格对齐模型发出 <code>toolCalls</code> 的顺序。</li></ul>
+    </div>
+    <div class="learner-col learner-col--reuse">
+      <h4>可直接搬进自建 Harness</h4>
+      <ul><li>直接采用 <strong>Claude 的邻接安全分批算法（~15 行代码）</strong>：用 <code>concurrencySafe: true/false</code> 标记工具，连续只读走 <code>Promise.all</code>，写操作自动成屏障，简单又高效。</li><li>写/改工具加同路径异步互斥锁（<code>withFileLock</code>），防止模型同一轮连续改同一个文件时覆盖彼此。</li></ul>
+    </div>
+    <div class="learner-col learner-col--skip">
+      <h4>入门期可暂缓/跳过</h4>
+      <ul><li>初期 <strong>不必急着引入 QuickJS WASM CodeMode 或 ToolSearch BM25</strong>——当你的工具数量少于 15 个时，直接静态排序声明更稳、KV-Cache 命中率更高。</li></ul>
+    </div>
+  </div>
+</section>
+        <h3 id="checklist">本章要点 Checklist</h3>
+        <ul>
+          <li><strong>分离工具并发语义与全局写锁</strong>：避免全轮强串行拖垮探索速度，也要警惕同一批并行读写同一文件引发的竞态。</li>
+          <li><strong>双形态结果返回（Dual-Form Result）</strong>：上下文中只放前/后摘要与统计信息，完整输出落临时文件并附带路径供按需精准 <code>read</code>。</li>
+          <li><strong>CodeMode 是高扇出任务的终极武器</strong>：但要配合独立隔离沙箱（防阻塞主事件循环）与确定性日志重放（防崩溃后重复执行外部工具）。</li>
+        </ul>
+
+        <nav class="chapter-nav" aria-label="相邻章节">
+          <a href="./02-agent-loop.html" rel="prev">
+            <span class="chapter-nav-label">上一章</span>
+            <span class="chapter-nav-title">第 02 章：Agent Loop 与控制流状态机</span>
+          </a>
+          <a href="./04-context-memory-sessions.html" rel="next">
+            <span class="chapter-nav-label">下一章</span>
+            <span class="chapter-nav-title">第 04 章：上下文工程、记忆系统与树状会话</span>
+          </a>
+        </nav>
+      </article>
+    </main>
+
+    <aside class="toc-panel">
+      <nav aria-labelledby="toc-heading">
+        <p class="toc-heading" id="toc-heading">本页目录</p>
+        <ul class="toc-list" id="toc-list">
+        <li class="toc-level-2"><a href="#tool-execution-pipeline">一、核心命题：工具不是函数表，而是「并发屏障 + 沙箱契约 + 上下文阀门」</a></li>
+        <li class="toc-level-2"><a href="#tool-design-evolution">二、设计思想演化：4 工具极简主义 vs 40+ 专精工具 vs CodeAct</a></li>
+        <li class="toc-level-2"><a href="#per-system-tool-flowcharts">四大系统工具调度与执行流水线（Mermaid）</a></li>
+        <li class="toc-level-2"><a href="#four-tool-schedulers">三、四大系统工具调度与输出防护源码解剖</a></li>
+        <li class="toc-level-3"><a href="#pi-tool-scheduling">1. Pi：整轮串行退化、文件写锁队列与 pi-codemode QuickJS 隔离</a></li>
+        <li class="toc-level-3"><a href="#codex-tool-scheduling">2. OpenAI Codex：RwLock 读写锁、FuturesOrdered 与 Unified Exec</a></li>
+        <li class="toc-level-3"><a href="#deepseek-tool-scheduling">3. DeepSeek Harness：ToolStep 快照防篡权与 PTC 可编程注册表</a></li>
+        <li class="toc-level-3"><a href="#claude-code-tool-scheduling">4. Claude Code：邻接分批屏障（Adjacent Safe Batching）与流式执行器</a></li>
+        <li class="toc-level-2"><a href="#tool-scheduling-code">四、四大系统工具架构核心片段对照</a></li>
+        <li class="toc-level-2"><a href="#tool-tradeoffs">五、系统工程权衡与反模式警示</a></li>
+        <li class="toc-level-3"><a href="#checklist">本章要点 Checklist</a></li>
+      </ul>
+      </nav>
+    </aside>
+  </div>
+</body>
+</html>

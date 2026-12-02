@@ -1,0 +1,1886 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>第 11 章：实战教程——从零搭建简易 Coding Agent</title>
+  <script src="../assets/mermaid.min.js"></script>
+  <script src="../assets/app.js"></script>
+  <link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">跳到正文</a>
+  <div class="reading-progress" aria-hidden="true"></div>
+  <header class="mobile-header">
+    <button class="sidebar-toggle" id="sidebar-toggle" type="button" aria-label="打开章节目录" aria-controls="sidebar" aria-expanded="false">☰</button>
+    <a class="mobile-title" href="../index.html">Agent Harness 架构深潜</a>
+    <div class="theme-mobile-slot"></div>
+  </header>
+
+  <div class="page-shell">
+    <div class="sidebar-backdrop" hidden aria-hidden="true"></div>
+    <aside class="sidebar" id="sidebar" aria-labelledby="sidebar-title">
+      <button class="sidebar-close" type="button" aria-label="关闭章节目录">×</button>
+      <header class="sidebar-brand">
+        <a class="brand-title" id="sidebar-title" href="../index.html">Agent Harness 架构深潜</a>
+        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code</span>
+      </header>
+      <div class="sidebar-tools">
+        <input id="sidebar-filter" type="search" placeholder="搜索章节" aria-label="搜索章节" aria-controls="chapter-list" autocomplete="off">
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="深色主题" aria-pressed="false" title="切换到深色主题">☀</button>
+      </div>
+      <nav aria-label="全书章节">
+        <ol id="chapter-list">
+          <li><a class="nav-link" href="../index.html"><span class="nav-number" aria-hidden="true">—</span><span>导读与全景</span></a></li>
+          <li><a class="nav-link" href="./01-philosophy-and-architecture.html"><span class="nav-number">01</span><span>设计哲学与总体架构</span></a></li>
+          <li><a class="nav-link" href="./02-agent-loop.html"><span class="nav-number">02</span><span>Agent Loop 与控制流状态机</span></a></li>
+          <li><a class="nav-link" href="./03-tools-and-execution.html"><span class="nav-number">03</span><span>工具系统、执行调度与 CodeMode</span></a></li>
+          <li><a class="nav-link" href="./04-context-memory-sessions.html"><span class="nav-number">04</span><span>上下文工程、记忆系统与树状会话</span></a></li>
+          <li><a class="nav-link" href="./05-skills-and-plugins.html"><span class="nav-number">05</span><span>Skills 渐进式披露与插件化架构</span></a></li>
+          <li><a class="nav-link" href="./06-protocols.html"><span class="nav-number">06</span><span>交互协议栈：LLM Wire、MCP、ACP 与 RPC</span></a></li>
+          <li><a class="nav-link" href="./07-security-and-sandboxing.html"><span class="nav-number">07</span><span>安全模型、沙箱隔离与权限边界</span></a></li>
+          <li><a class="nav-link" href="./08-multi-agent-and-durability.html"><span class="nav-number">08</span><span>多 Agent 协作、子代理与持久化执行</span></a></li>
+          <li><a class="nav-link" href="./09-tui-telemetry-evals.html"><span class="nav-number">09</span><span>终端渲染、可观测性与评测闭环</span></a></li>
+          <li><a class="nav-link" href="./10-engineering-playbook.html"><span class="nav-number">10</span><span>生产级 Agent Harness 工程手册</span></a></li>
+          <li><a class="nav-link active" href="./11-build-your-own-coding-agent.html" aria-current="page"><span class="nav-number">11</span><span>实战：从零搭建 Coding Agent</span></a></li>
+        </ol>
+        <p class="sidebar-empty" role="status" hidden>没有匹配的章节</p>
+      </nav>
+      <a class="sidebar-repo-link" href="https://github.com/xzwsloser/mini-agent" target="_blank" rel="noopener noreferrer">↗ GitHub 源码 &amp; mini-agent</a>
+    </aside>
+
+    <main class="content-wrap" id="main-content" tabindex="-1">
+      <article class="main-article">
+        <header class="article-header">
+          <p class="article-meta"><span class="chapter-badge">CHAPTER 11 · HANDS-ON</span><span class="reading-meta">全书 11 章</span></p>
+          <h1>第 11 章：实战教程——从零搭建一个生产级原理的简易 Coding Agent</h1>
+        </header>
+
+        <h2 id="tutorial-goal">一、学习目标：把前 10 章的精华浓缩进 ~700 行零依赖 TypeScript</h2>
+        <aside class="callout callout-insight">
+          <div class="callout-title">结论先行：为什么我们要亲手写一个 <code>mini-agent</code>？</div>
+          <div class="callout-body">
+            <p>阅读四大系统的几十万行源码很容易迷失在产品细节里。为了让你真正把学到的架构思想内化成自己的工程肌肉记忆，我们在本手册的 <a href="https://github.com/xzwsloser/mini-agent" target="_blank" rel="noopener noreferrer">mini-agent/</a> 目录编写了一套<strong>零外部 npm 依赖、直接在 Node.js 26 原生运行的完整 Coding Agent</strong>，并已附带全套通过验证的自动化单元测试。</p>
+          </div>
+        </aside>
+
+        <p>这套简易版 Harness 绝不是玩具级的 <code>while (true)</code> 脚本，它精准吸收了前面解剖过的四家之长：</p>
+        <div class="table-wrap" role="region" aria-label="架构思想映射表" tabindex="0">
+          <table class="comparison-table">
+            <thead>
+              <tr>
+                <th scope="col"><code>mini-agent</code> 模块</th>
+                <th scope="col">吸收的业界核心架构思想</th>
+                <th scope="col">解决的真实生产痛点</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>src/types.ts</code></td>
+                <td><strong>Pi</strong> 的 <code>AgentMessage</code> vs <code>LlmMessage</code> 边界分离</td>
+                <td>内部允许存压缩节点、统计数据，发送给模型前才做洁净投影</td>
+              </tr>
+              <tr>
+                <td><code>src/session.ts</code></td>
+                <td><strong>Pi</strong> 的 Append-Only JSONL 树（<code>id/parentId</code>）+ 断链修复</td>
+                <td>支持原地 <code>branch()</code> 分叉与无损压缩，崩溃中断后不发残缺 <code>toolCall</code> 避免 400</td>
+              </tr>
+              <tr>
+                <td><code>src/tools.ts</code></td>
+                <td><strong>Claude Code</strong> 邻接并发分批 + <strong>Pi</strong> <code>withFileLock</code> 与 2000 行/50KiB 截断落盘</td>
+                <td>只读探索全速并发、写文件排他不打架、巨型输出不爆上下文</td>
+              </tr>
+              <tr>
+                <td><code>src/skills.ts</code> &amp; <code>src/llm.ts</code></td>
+                <td><strong>Pi / Codex / Claude</strong> 的 <code>AGENTS.md</code> + <code>SKILL.md</code> 渐进披露 + <strong>Manus</strong> 静态前缀排序</td>
+                <td>初始 Prompt 极简，Tool 列表字母序稳定锁定，死守 KV-Cache 命中率</td>
+              </tr>
+              <tr>
+                <td><code>src/loop.ts</code></td>
+                <td><strong>Pi</strong> 双队列（Steering/FollowUp）+ <strong>Claude</strong> 3 次自动压缩熔断 + <strong>Pi</strong> 四元 Token 计数</td>
+                <td>轮间可控纠偏、长度截断保护、防溢出死循环烧钱、精细监控缓存命中</td>
+              </tr>
+              <tr>
+                <td><code>src/cli.ts</code> &amp; <code>test/</code></td>
+                <td><strong>Pi</strong> <code>output-guard</code> stdout 劫持 + <code>FauxProvider</code> 确定性测试</td>
+                <td><code>--json</code> 模式不被杂散日志震碎，0.4 秒零成本验证全部状态机</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 id="mini-agent-architecture">二、整体架构图与工程目录</h2>
+        <figure class="diagram-figure">
+          <div class="diagram-frame">
+            <img src="../assets/images/11-mini-agent-architecture.svg" alt="Mini Coding Agent 总体架构图" data-zoomable loading="lazy" width="1440" height="810" decoding="async" />
+            <span class="diagram-zoom-hint">点击放大架构图</span>
+          </div>
+          <figcaption><strong>图 11：Mini Coding Agent 总体架构</strong>——由顶部 <code>cli.ts</code>（REPL 与带 stdout 保护的 <code>--json</code>）驱动中心 <code>loop.ts</code> 状态机；左侧由 <code>session.ts</code>（JSONL 树与断链修复）与 <code>skills.ts</code>（<code>AGENTS.md</code> 与 <code>SKILL.md</code> 索引）提供记忆与上下文；下方 <code>llm.ts</code> 锁定前缀并屏蔽在线 API 与离线 <code>FauxProvider</code>；右侧 <code>tools.ts</code> 负责路径越界检查、<code>PreToolUse</code> 拦截、邻接并发调度与 50 KiB 截断落盘。</figcaption>
+        </figure>
+
+        <pre class="file-tree"><code>mini-agent/
+├── package.json              # "type": "module"，零第三方依赖，Node 26 原生执行 .ts
+├── src/
+│   ├── types.ts              # Tagged Union 消息模型、工具契约、事件流与四元用量结构
+│   ├── session.ts            # 树状 JSONL 存储、branch()、CompactionEntry 与断链修复
+│   ├── tools.ts              # 5 核心工具、邻接并发安全调度、路径越界拦截与截断落盘
+│   ├── skills.ts             # AGENTS.md 层级发现与 SKILL.md YAML Frontmatter 渐进披露
+│   ├── llm.ts                # 稳定前缀构建、OpenAI 兼容流接口与测试用 FauxProvider
+│   ├── loop.ts               # MiniAgent 双队列状态机、AbortController 与 3 次压缩熔断
+│   └── cli.ts                # 交互式 REPL 与带 stdout 保护的 --json 无头模式
+└── test/
+    └── mini-agent.test.ts    # 5 组确定性自动化测试（并发时序、断链、溢出、越界、Skills）</code></pre>
+
+        <h2 id="core-flowcharts">三、核心工作流：三大关键机制流程图（Mermaid）</h2>
+        <p>在动手读代码前，先通过三张 Mermaid 图把「循环状态机」「工具并发调度」「树状会话与修复」的精确时序印在脑中：</p>
+        <div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">图 11-A：MiniAgent 主循环状态机（Steering / Follow-Up / Abort / 3 次溢出熔断）</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart TD
+  Start([&quot;agent.run(initialPrompt)&quot;]) --&gt; AppendUser[&quot;session.appendMessage(user)&quot;]
+  AppendUser --&gt; AbortChk{&quot;signal.aborted?&quot;}
+  AbortChk -- &quot;Yes&quot; --&gt; EndAbort([&quot;emit agent_end: aborted&quot;])
+  AbortChk -- &quot;No&quot; --&gt; DrainSteer[&quot;轮询 steeringQueue 注入 [Steering]&quot;]
+  DrainSteer --&gt; Project[&quot;session.projectForLlm() 修复断链 + 应用 Compaction&quot;]
+  Project --&gt; CallLLM[&quot;provider.stream(systemPrompt, sortedTools, messages)&quot;]
+  CallLLM -- &quot;413 Overflow 且 attempts &lt; 3&quot; --&gt; Compact[&quot;compactHistory() 写入 CompactionEntry&quot;]
+  Compact --&gt; CallLLM
+  CallLLM -- &quot;成功&quot; --&gt; RecordA[&quot;appendMessage(assistant) + 累加 4 元 UsageMetrics&quot;]
+  RecordA --&gt; LenChk{&quot;有 toolCalls 且 stopReason !== &#x27;length&#x27;?&quot;}
+  LenChk -- &quot;Yes&quot; --&gt; ExecBatch[&quot;executeToolBatch() 并发读 / 串行写屏障&quot;]
+  ExecBatch --&gt; RecordRes[&quot;appendMessage(toolResult...)&quot;]
+  RecordRes --&gt; AbortChk
+  LenChk -- &quot;No&quot; --&gt; SteerAgain{&quot;steeringQueue 非空?&quot;}
+  SteerAgain -- &quot;Yes&quot; --&gt; AbortChk
+  SteerAgain -- &quot;No&quot; --&gt; FollowChk{&quot;followUpQueue 非空?&quot;}
+  FollowChk -- &quot;Yes&quot; --&gt; AppendFollow[&quot;出队写入 user message&quot;] --&gt; AbortChk
+  FollowChk -- &quot;No&quot; --&gt; Done([&quot;emit agent_end: completed&quot;])</pre>
+  </div>
+</div>
+        <div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">图 11-B：邻接并发安全调度、PreToolUse 门控与输出截断落盘时序</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">sequenceDiagram
+  participant Loop as MiniAgent Loop
+  participant Part as partitionToolCalls()
+  participant Hook as PreToolUse &amp; Path Jail
+  participant Guard as guardOutput() (2000行/50KiB)
+  Loop-&gt;&gt;Part: 传入 [read, grep, write, read]
+  Part--&gt;&gt;Loop: 切分为 Batch0[Parallel: read, grep] -&gt; Batch1[Serial: write] -&gt; Batch2[read]
+  par Batch 0 并发执行
+    Loop-&gt;&gt;Hook: 校验 read 路径是否在工作区内
+    Hook-&gt;&gt;Guard: 执行 read 并截断大输出
+  and
+    Loop-&gt;&gt;Hook: 校验 grep 路径
+    Hook-&gt;&gt;Guard: 超限则落盘至 temp .log 并返回摘要+路径
+  end
+  Note over Loop,Hook: 等待 Batch 0 全部 settles 后才启动写屏障 Batch 1
+  Loop-&gt;&gt;Hook: PreToolUse 检查 write + withFileLock(path)
+  Hook--&gt;&gt;Loop: 写入完成 -&gt; 启动 Batch 2 (read)
+  Loop--&gt;&gt;Loop: 按原调用下标 [0, 1, 2, 3] 保序写回 SessionTree</pre>
+  </div>
+</div>
+        <div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">图 11-C：树状 JSONL 会话、分支回溯、无损压缩与断链修复流</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart LR
+  Write[&quot;appendMessage()&quot;] --&gt; JSONL[(&quot;session.jsonl ({ id, parentId, kind })&quot;)]
+  Branch[&quot;session.branch(e1)&quot;] --&gt; Leaf[&quot;仅移动内存指针 leafId = e1&quot;]
+  Leaf --&gt; NewMsg[&quot;新消息成为 e1 的新子分支（旧分支保留在磁盘）&quot;]
+  Comp[&quot;appendCompaction(summary, firstKeptEntryId)&quot;] --&gt; JSONL
+  JSONL --&gt; Proj[&quot;projectForLlm()&quot;]
+  Proj --&gt; Walk[&quot;1. getActiveBranch() 含环检测&quot;]
+  Walk --&gt; Slice[&quot;2. 从最新 CompactionEntry + firstKeptEntryId 起截出有效视图&quot;]
+  Slice --&gt; Repair[&quot;3. toRepairedLlmMessages(): 为未闭合 toolCall 合成 Interrupted toolResult&quot;]</pre>
+  </div>
+</div>
+
+        <h2 id="source-walkthrough">四、分模块核心源代码精读（完整可运行源码）</h2>
+        <p>以下标签页直接内嵌了 <a href="https://github.com/xzwsloser/mini-agent" target="_blank" rel="noopener noreferrer">mini-agent/</a> 中全部 7 个源文件与测试套件的完整源码（使用 Node 原生 Erasable TypeScript 语法，无需 <code>tsc</code> 即可直接运行）：</p>
+        <div class="code-tabs" data-tabs>
+  <div class="code-tab-list" role="tablist">
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="types">1. `src/types.ts`</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="session">2. `src/session.ts`</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="tools">3. `src/tools.ts`</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="skills">4. `src/skills.ts`</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="llm">5. `src/llm.ts`</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="loop">6. `src/loop.ts`</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="cli">7. `src/cli.ts`</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="test">8. `test/mini-agent.test.ts`</button>
+  </div>
+  <div class="code-tab-panel active" data-panel="types"><pre><code class="language-ts">/**
+ * Core tagged-union contracts separating internal Agent/Session state from wire LLM messages.
+ * Uses erasable TypeScript syntax so Node &gt;= 22.19 executes .ts files natively with zero build step.
+ */
+
+export interface ToolCallRequest {
+  id: string;
+  name: string;
+  arguments: Record&lt;string, unknown&gt;;
+}
+
+export interface UsageMetrics {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+}
+
+export type StopReason = &quot;stop&quot; | &quot;tool_calls&quot; | &quot;length&quot; | &quot;aborted&quot; | &quot;error&quot;;
+
+export type AgentMessage =
+  | { kind: &quot;system&quot;; content: string }
+  | { kind: &quot;user&quot;; content: string }
+  | { kind: &quot;assistant&quot;; content: string; toolCalls: ToolCallRequest[]; stopReason: StopReason }
+  | { kind: &quot;toolResult&quot;; toolCallId: string; toolName: string; content: string; isError: boolean }
+  | { kind: &quot;compactionSummary&quot;; summary: string; tokensBefore: number };
+
+export type LlmMessage =
+  | { role: &quot;system&quot;; content: string }
+  | { role: &quot;user&quot;; content: string }
+  | { role: &quot;assistant&quot;; content: string; tool_calls?: ToolCallRequest[] }
+  | { role: &quot;tool&quot;; tool_call_id: string; name: string; content: string };
+
+export interface ToolContext {
+  cwd: string;
+  signal: AbortSignal;
+}
+
+export interface ToolOutput {
+  content: string;
+  isError?: boolean;
+}
+
+export interface ToolDef {
+  name: string;
+  description: string;
+  parameters: Record&lt;string, unknown&gt;;
+  concurrencySafe: boolean;
+  replaySafe: boolean;
+  execute: (args: Record&lt;string, unknown&gt;, ctx: ToolContext) =&gt; Promise&lt;ToolOutput&gt;;
+}
+
+export type PreToolUseDecision =
+  | { kind: &quot;allow&quot;; updatedArgs?: Record&lt;string, unknown&gt; }
+  | { kind: &quot;block&quot;; reason: string };
+
+export type PreToolUseHook = (
+  call: ToolCallRequest,
+  tool: ToolDef,
+) =&gt; Promise&lt;PreToolUseDecision&gt; | PreToolUseDecision;
+
+export type AgentEvent =
+  | { kind: &quot;agent_start&quot;; sessionId: string }
+  | { kind: &quot;turn_start&quot;; turn: number }
+  | { kind: &quot;text_delta&quot;; delta: string }
+  | { kind: &quot;tool_batch_start&quot;; batchIndex: number; parallel: boolean; tools: string[] }
+  | { kind: &quot;tool_start&quot;; toolCallId: string; toolName: string }
+  | { kind: &quot;tool_end&quot;; toolCallId: string; toolName: string; isError: boolean; durationMs: number }
+  | { kind: &quot;compaction&quot;; summary: string; droppedCount: number }
+  | { kind: &quot;turn_end&quot;; turn: number; stopReason: StopReason; usage: UsageMetrics }
+  | { kind: &quot;agent_end&quot;; status: &quot;completed&quot; | &quot;aborted&quot; | &quot;error&quot;; totalUsage: UsageMetrics; error?: string };
+
+export interface LlmRequest {
+  systemPrompt: string;
+  tools: Array&lt;{ name: string; description: string; parameters: Record&lt;string, unknown&gt; }&gt;;
+  messages: LlmMessage[];
+  signal: AbortSignal;
+}
+
+export interface LlmResponse {
+  content: string;
+  toolCalls: ToolCallRequest[];
+  stopReason: StopReason;
+  usage: UsageMetrics;
+}
+
+export interface LlmProvider {
+  readonly name: string;
+  stream: (req: LlmRequest, onDelta: (text: string) =&gt; void) =&gt; Promise&lt;LlmResponse&gt;;
+}</code></pre></div>
+  <div class="code-tab-panel" data-panel="session" hidden><pre><code class="language-ts">/**
+ * Append-only JSONL Session Tree (inspired by Pi&#x27;s SessionManager):
+ * - Every entry has { id, parentId, timestamp } forming an immutable history tree.
+ * - Branching moves `leafId` to any ancestor without deleting alternative branches.
+ * - Compaction appends a CompactionEntry checkpoint; raw entries stay intact for audit/forking.
+ * - Projection repairs dangling `toolCalls` (missing `toolResult`) so API requests never 400.
+ */
+
+import fs from &quot;node:fs&quot;;
+import path from &quot;node:path&quot;;
+import crypto from &quot;node:crypto&quot;;
+import type { AgentMessage, LlmMessage, ToolCallRequest } from &quot;./types.ts&quot;;
+
+export type SessionEntry =
+  | {
+      id: string;
+      parentId: string | null;
+      timestamp: string;
+      kind: &quot;message&quot;;
+      message: AgentMessage;
+    }
+  | {
+      id: string;
+      parentId: string | null;
+      timestamp: string;
+      kind: &quot;compaction&quot;;
+      summary: string;
+      firstKeptEntryId: string;
+      tokensBefore: number;
+    };
+
+export class SessionTree {
+  readonly sessionId: string;
+  readonly filePath: string | null;
+  private entries: Map&lt;string, SessionEntry&gt;;
+  private order: string[];
+  private leafId: string | null;
+
+  constructor(filePath: string | null = null, sessionId?: string) {
+    this.sessionId = sessionId ?? crypto.randomUUID();
+    this.filePath = filePath;
+    this.entries = new Map();
+    this.order = [];
+    this.leafId = null;
+
+    if (filePath &amp;&amp; fs.existsSync(filePath)) {
+      this.loadFromDisk(filePath);
+    } else if (filePath) {
+      fs.mkdirSync(path.dirname(filePath), { recursive: true });
+      const header = JSON.stringify({ kind: &quot;header&quot;, version: 1, sessionId: this.sessionId });
+      fs.writeFileSync(filePath, header + &quot;\n&quot;, &quot;utf8&quot;);
+    }
+  }
+
+  private loadFromDisk(filePath: string): void {
+    const lines = fs.readFileSync(filePath, &quot;utf8&quot;).split(&quot;\n&quot;);
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      let parsed: Record&lt;string, unknown&gt;;
+      try {
+        parsed = JSON.parse(trimmed) as Record&lt;string, unknown&gt;;
+      } catch {
+        // Tolerate a torn last line from an abrupt crash instead of losing the whole session.
+        continue;
+      }
+      if (parsed.kind === &quot;message&quot; || parsed.kind === &quot;compaction&quot;) {
+        const entry = parsed as unknown as SessionEntry;
+        this.entries.set(entry.id, entry);
+        this.order.push(entry.id);
+        this.leafId = entry.id;
+      }
+    }
+  }
+
+  private persist(entry: SessionEntry): void {
+    if (!this.filePath) return;
+    fs.appendFileSync(this.filePath, JSON.stringify(entry) + &quot;\n&quot;, &quot;utf8&quot;);
+  }
+
+  getLeafId(): string | null {
+    return this.leafId;
+  }
+
+  getEntry(id: string): SessionEntry | undefined {
+    return this.entries.get(id);
+  }
+
+  appendMessage(message: AgentMessage): SessionEntry {
+    const entry: SessionEntry = {
+      id: &quot;e&quot; + (this.order.length + 1),
+      parentId: this.leafId,
+      timestamp: new Date().toISOString(),
+      kind: &quot;message&quot;,
+      message,
+    };
+    this.entries.set(entry.id, entry);
+    this.order.push(entry.id);
+    this.leafId = entry.id;
+    this.persist(entry);
+    return entry;
+  }
+
+  appendCompaction(summary: string, firstKeptEntryId: string, tokensBefore: number): SessionEntry {
+    const entry: SessionEntry = {
+      id: &quot;e&quot; + (this.order.length + 1),
+      parentId: this.leafId,
+      timestamp: new Date().toISOString(),
+      kind: &quot;compaction&quot;,
+      summary,
+      firstKeptEntryId,
+      tokensBefore,
+    };
+    this.entries.set(entry.id, entry);
+    this.order.push(entry.id);
+    this.leafId = entry.id;
+    this.persist(entry);
+    return entry;
+  }
+
+  /**
+   * Move active leaf pointer to an earlier entry; subsequent appends create a new branch
+   * inside the same JSONL file while preserving old branches untouched.
+   */
+  branch(targetEntryId: string): void {
+    if (!this.entries.has(targetEntryId)) {
+      throw new Error(`Unknown session entry: ${targetEntryId}`);
+    }
+    this.leafId = targetEntryId;
+  }
+
+  /** Reconstruct active path from root to leafId, guarding against parent cycles. */
+  getActiveBranch(): SessionEntry[] {
+    const pathEntries: SessionEntry[] = [];
+    const visited = new Set&lt;string&gt;();
+    let cur = this.leafId;
+    while (cur) {
+      if (visited.has(cur)) break;
+      visited.add(cur);
+      const entry = this.entries.get(cur);
+      if (!entry) break;
+      pathEntries.push(entry);
+      cur = entry.parentId;
+    }
+    pathEntries.reverse();
+    return pathEntries;
+  }
+
+  /**
+   * Project active branch into model-ready LlmMessage[]:
+   * 1. Apply the latest CompactionEntry checkpoint (summary + entries from firstKeptEntryId onward).
+   * 2. Repair any assistant message whose toolCalls lack matching toolResult messages.
+   */
+  projectForLlm(): LlmMessage[] {
+    const branch = this.getActiveBranch();
+    let latestCompactionIdx = -1;
+    for (let i = branch.length - 1; i &gt;= 0; i--) {
+      if (branch[i].kind === &quot;compaction&quot;) {
+        latestCompactionIdx = i;
+        break;
+      }
+    }
+
+    const activeMessages: AgentMessage[] = [];
+    if (latestCompactionIdx &gt;= 0) {
+      const comp = branch[latestCompactionIdx];
+      if (comp.kind === &quot;compaction&quot;) {
+        activeMessages.push({
+          kind: &quot;compactionSummary&quot;,
+          summary: comp.summary,
+          tokensBefore: comp.tokensBefore,
+        });
+        const keptIdx = branch.findIndex((e) =&gt; e.id === comp.firstKeptEntryId);
+        const startTail = keptIdx &gt;= 0 &amp;&amp; keptIdx &lt; latestCompactionIdx ? keptIdx : latestCompactionIdx + 1;
+        for (let i = startTail; i &lt; branch.length; i++) {
+          const item = branch[i];
+          if (item.kind === &quot;message&quot;) activeMessages.push(item.message);
+        }
+      }
+    } else {
+      for (const item of branch) {
+        if (item.kind === &quot;message&quot;) activeMessages.push(item.message);
+      }
+    }
+
+    return toRepairedLlmMessages(activeMessages);
+  }
+}
+
+export function toRepairedLlmMessages(messages: AgentMessage[]): LlmMessage[] {
+  const result: LlmMessage[] = [];
+  let pendingCalls: ToolCallRequest[] = [];
+  const answeredIds = new Set&lt;string&gt;();
+
+  const flushDangling = () =&gt; {
+    for (const call of pendingCalls) {
+      if (!answeredIds.has(call.id)) {
+        result.push({
+          role: &quot;tool&quot;,
+          tool_call_id: call.id,
+          name: call.name,
+          content: &quot;[Interrupted] Tool execution did not complete before interruption or crash.&quot;,
+        });
+      }
+    }
+    pendingCalls = [];
+    answeredIds.clear();
+  };
+
+  for (const msg of messages) {
+    if (msg.kind === &quot;toolResult&quot;) {
+      answeredIds.add(msg.toolCallId);
+      result.push({
+        role: &quot;tool&quot;,
+        tool_call_id: msg.toolCallId,
+        name: msg.toolName,
+        content: msg.content,
+      });
+      continue;
+    }
+
+    // Any non-toolResult turn boundary requires pending toolCalls to be closed first.
+    if (pendingCalls.length &gt; 0) {
+      flushDangling();
+    }
+
+    if (msg.kind === &quot;system&quot;) {
+      result.push({ role: &quot;system&quot;, content: msg.content });
+    } else if (msg.kind === &quot;user&quot;) {
+      result.push({ role: &quot;user&quot;, content: msg.content });
+    } else if (msg.kind === &quot;compactionSummary&quot;) {
+      result.push({
+        role: &quot;user&quot;,
+        content: `&lt;compaction_summary tokens_before=&quot;${msg.tokensBefore}&quot;&gt;\n${msg.summary}\n&lt;/compaction_summary&gt;`,
+      });
+    } else if (msg.kind === &quot;assistant&quot;) {
+      result.push({
+        role: &quot;assistant&quot;,
+        content: msg.content,
+        tool_calls: msg.toolCalls.length &gt; 0 ? msg.toolCalls : undefined,
+      });
+      if (msg.toolCalls.length &gt; 0) {
+        pendingCalls = msg.toolCalls;
+        answeredIds.clear();
+      }
+    }
+  }
+
+  if (pendingCalls.length &gt; 0) {
+    flushDangling();
+  }
+  return result;
+}</code></pre></div>
+  <div class="code-tab-panel" data-panel="tools" hidden><pre><code class="language-ts">/**
+ * Core 4+1 Toolset + Adjacent Safe Batch Scheduler + PreToolUse Hook + Output Guard:
+ * - Tools: read, write, edit, grep, bash
+ * - Security: workspace-root path jail + PreToolUse interception hook
+ * - Scheduling: Claude-style adjacent safe batching (parallel reads/greps, serial write/bash barriers)
+ * - Output Guard: 2000 lines / 50 KiB UTF-8 cap with temp-file spill offload
+ */
+
+import fs from &quot;node:fs&quot;;
+import os from &quot;node:os&quot;;
+import path from &quot;node:path&quot;;
+import crypto from &quot;node:crypto&quot;;
+import { spawn } from &quot;node:child_process&quot;;
+import type {
+  AgentEvent,
+  AgentMessage,
+  PreToolUseHook,
+  ToolCallRequest,
+  ToolContext,
+  ToolDef,
+} from &quot;./types.ts&quot;;
+
+export const MAX_OUTPUT_LINES = 2000;
+export const MAX_OUTPUT_BYTES = 50 * 1024;
+
+export function assertInsideWorkspace(workspaceRoot: string, targetPath: string): string {
+  const root = fs.realpathSync(path.resolve(workspaceRoot));
+  const resolved = path.resolve(workspaceRoot, targetPath);
+  const checkPath = fs.existsSync(resolved) ? fs.realpathSync(resolved) : resolved;
+  const rel = path.relative(root, checkPath);
+  if (rel.startsWith(&quot;..&quot;) || path.isAbsolute(rel)) {
+    throw new Error(`Security boundary violation: &quot;${targetPath}&quot; escapes workspace &quot;${root}&quot;`);
+  }
+  return resolved;
+}
+
+export function guardOutput(raw: string, toolName: string, spillDir = os.tmpdir()): string {
+  const byteLen = Buffer.byteLength(raw, &quot;utf8&quot;);
+  const lines = raw.split(&quot;\n&quot;);
+  if (lines.length &lt;= MAX_OUTPUT_LINES &amp;&amp; byteLen &lt;= MAX_OUTPUT_BYTES) {
+    return raw;
+  }
+
+  const spillPath = path.join(
+    spillDir,
+    `mini-agent-${toolName}-${crypto.randomBytes(4).toString(&quot;hex&quot;)}.log`,
+  );
+  fs.writeFileSync(spillPath, raw, &quot;utf8&quot;);
+
+  const kept: string[] = [];
+  let accBytes = 0;
+  for (let i = 0; i &lt; lines.length &amp;&amp; kept.length &lt; MAX_OUTPUT_LINES; i++) {
+    const lineBytes = Buffer.byteLength(lines[i] + &quot;\n&quot;, &quot;utf8&quot;);
+    if (accBytes + lineBytes &gt; MAX_OUTPUT_BYTES - 512) break;
+    kept.push(lines[i]);
+    accBytes += lineBytes;
+  }
+
+  return (
+    kept.join(&quot;\n&quot;) +
+    `\n\n[Output truncated: ${lines.length} lines / ${byteLen} bytes -&gt; kept ${kept.length} lines. ` +
+    `Full output saved to ${spillPath}; use &#x27;read&#x27; with offset/limit to inspect.]`
+  );
+}
+
+/** Per-file serialization queue so overlapping writes never interleave on disk. */
+const fileLocks = new Map&lt;string, Promise&lt;void&gt;&gt;();
+
+async function withFileLock&lt;T&gt;(filePath: string, fn: () =&gt; Promise&lt;T&gt;): Promise&lt;T&gt; {
+  const key = path.resolve(filePath);
+  const prev = fileLocks.get(key) ?? Promise.resolve();
+  let release!: () =&gt; void;
+  const current = new Promise&lt;void&gt;((resolve) =&gt; {
+    release = resolve;
+  });
+  fileLocks.set(key, prev.then(() =&gt; current));
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (fileLocks.get(key) === current) {
+      fileLocks.delete(key);
+    }
+  }
+}
+
+export function createBuiltinTools(workspaceRoot: string, spillDir = os.tmpdir()): ToolDef[] {
+  const readTool: ToolDef = {
+    name: &quot;read&quot;,
+    description: &quot;Read UTF-8 text file lines with 1-based offset and limit.&quot;,
+    concurrencySafe: true,
+    replaySafe: true,
+    parameters: {
+      type: &quot;object&quot;,
+      properties: {
+        path: { type: &quot;string&quot; },
+        offset: { type: &quot;number&quot; },
+        limit: { type: &quot;number&quot; },
+      },
+      required: [&quot;path&quot;],
+    },
+    async execute(args, ctx) {
+      const full = assertInsideWorkspace(workspaceRoot, String(args.path ?? &quot;&quot;));
+      if (ctx.signal.aborted) throw new Error(&quot;Aborted&quot;);
+      if (!fs.existsSync(full)) return { content: `File not found: ${full}`, isError: true };
+      const allLines = fs.readFileSync(full, &quot;utf8&quot;).split(&quot;\n&quot;);
+      const offset = Math.max(1, Number(args.offset ?? 1));
+      const limit = Math.max(1, Number(args.limit ?? 400));
+      const slice = allLines.slice(offset - 1, offset - 1 + limit);
+      const numbered = slice.map((ln, idx) =&gt; `${offset + idx}: ${ln}`).join(&quot;\n&quot;);
+      const hasMore = offset - 1 + slice.length &lt; allLines.length;
+      const suffix = hasMore ? `\n[More lines available: next offset = ${offset + slice.length}]` : &quot;&quot;;
+      return { content: guardOutput(numbered + suffix, &quot;read&quot;, spillDir) };
+    },
+  };
+
+  const writeTool: ToolDef = {
+    name: &quot;write&quot;,
+    description: &quot;Create or overwrite a file inside the workspace.&quot;,
+    concurrencySafe: false,
+    replaySafe: false,
+    parameters: {
+      type: &quot;object&quot;,
+      properties: { path: { type: &quot;string&quot; }, content: { type: &quot;string&quot; } },
+      required: [&quot;path&quot;, &quot;content&quot;],
+    },
+    async execute(args, ctx) {
+      const full = assertInsideWorkspace(workspaceRoot, String(args.path ?? &quot;&quot;));
+      const content = String(args.content ?? &quot;&quot;);
+      return withFileLock(full, async () =&gt; {
+        if (ctx.signal.aborted) throw new Error(&quot;Aborted&quot;);
+        fs.mkdirSync(path.dirname(full), { recursive: true });
+        fs.writeFileSync(full, content, &quot;utf8&quot;);
+        return { content: `Wrote ${Buffer.byteLength(content, &quot;utf8&quot;)} bytes to ${args.path}` };
+      });
+    },
+  };
+
+  const editTool: ToolDef = {
+    name: &quot;edit&quot;,
+    description: &quot;Replace an exact unique string in an existing file.&quot;,
+    concurrencySafe: false,
+    replaySafe: false,
+    parameters: {
+      type: &quot;object&quot;,
+      properties: {
+        path: { type: &quot;string&quot; },
+        oldText: { type: &quot;string&quot; },
+        newText: { type: &quot;string&quot; },
+      },
+      required: [&quot;path&quot;, &quot;oldText&quot;, &quot;newText&quot;],
+    },
+    async execute(args, ctx) {
+      const full = assertInsideWorkspace(workspaceRoot, String(args.path ?? &quot;&quot;));
+      const oldText = String(args.oldText ?? &quot;&quot;);
+      const newText = String(args.newText ?? &quot;&quot;);
+      return withFileLock(full, async () =&gt; {
+        if (ctx.signal.aborted) throw new Error(&quot;Aborted&quot;);
+        if (!fs.existsSync(full)) return { content: `File not found: ${args.path}`, isError: true };
+        const raw = fs.readFileSync(full, &quot;utf8&quot;);
+        const firstIdx = raw.indexOf(oldText);
+        if (firstIdx &lt; 0) return { content: &quot;Target text not found&quot;, isError: true };
+        if (raw.indexOf(oldText, firstIdx + oldText.length) &gt;= 0) {
+          return { content: &quot;Target text matches multiple locations; provide more context.&quot;, isError: true };
+        }
+        const updated = raw.slice(0, firstIdx) + newText + raw.slice(firstIdx + oldText.length);
+        fs.writeFileSync(full, updated, &quot;utf8&quot;);
+        return { content: `Edited ${args.path} cleanly.` };
+      });
+    },
+  };
+
+  const grepTool: ToolDef = {
+    name: &quot;grep&quot;,
+    description: &quot;Search UTF-8 files under workspace for a pattern.&quot;,
+    concurrencySafe: true,
+    replaySafe: true,
+    parameters: {
+      type: &quot;object&quot;,
+      properties: { pattern: { type: &quot;string&quot; }, subdir: { type: &quot;string&quot; } },
+      required: [&quot;pattern&quot;],
+    },
+    async execute(args, ctx) {
+      const targetDir = assertInsideWorkspace(workspaceRoot, String(args.subdir ?? &quot;.&quot;));
+      const regex = new RegExp(String(args.pattern ?? &quot;&quot;));
+      const matches: string[] = [];
+
+      const walk = (dir: string) =&gt; {
+        if (ctx.signal.aborted || matches.length &gt;= 200) return;
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          if (entry.name === &quot;node_modules&quot; || entry.name === &quot;.git&quot;) continue;
+          const p = path.join(dir, entry.name);
+          if (entry.isDirectory()) walk(p);
+          else if (entry.isFile()) {
+            const lines = fs.readFileSync(p, &quot;utf8&quot;).split(&quot;\n&quot;);
+            for (let i = 0; i &lt; lines.length; i++) {
+              if (regex.test(lines[i])) {
+                matches.push(`${path.relative(workspaceRoot, p)}:${i + 1}: ${lines[i]}`);
+                if (matches.length &gt;= 200) return;
+              }
+            }
+          }
+        }
+      };
+      walk(targetDir);
+      return { content: guardOutput(matches.join(&quot;\n&quot;) || &quot;(no matches)&quot;, &quot;grep&quot;, spillDir) };
+    },
+  };
+
+  const bashTool: ToolDef = {
+    name: &quot;bash&quot;,
+    description: &quot;Execute a shell command inside workspace with timeout and abort process-tree kill.&quot;,
+    concurrencySafe: false,
+    replaySafe: false,
+    parameters: {
+      type: &quot;object&quot;,
+      properties: { command: { type: &quot;string&quot; }, timeoutMs: { type: &quot;number&quot; } },
+      required: [&quot;command&quot;],
+    },
+    async execute(args, ctx) {
+      const command = String(args.command ?? &quot;&quot;);
+      const timeoutMs = Number(args.timeoutMs ?? 15_000);
+
+      return await new Promise((resolve) =&gt; {
+        const child = spawn(&quot;bash&quot;, [&quot;-lc&quot;, command], {
+          cwd: workspaceRoot,
+          detached: true,
+          stdio: [&quot;ignore&quot;, &quot;pipe&quot;, &quot;pipe&quot;],
+        });
+
+        let combined = &quot;&quot;;
+        child.stdout.on(&quot;data&quot;, (d: Buffer) =&gt; { combined += d.toString(&quot;utf8&quot;); });
+        child.stderr.on(&quot;data&quot;, (d: Buffer) =&gt; { combined += d.toString(&quot;utf8&quot;); });
+
+        const killTree = () =&gt; {
+          try {
+            if (child.pid) process.kill(-child.pid, &quot;SIGKILL&quot;);
+          } catch {
+            // Process already exited.
+          }
+        };
+
+        const timer = setTimeout(() =&gt; {
+          combined += `\n[Timed out after ${timeoutMs}ms]`;
+          killTree();
+        }, timeoutMs);
+
+        const onAbort = () =&gt; {
+          combined += &quot;\n[Aborted by user]&quot;;
+          killTree();
+        };
+        ctx.signal.addEventListener(&quot;abort&quot;, onAbort, { once: true });
+
+        child.on(&quot;close&quot;, (code) =&gt; {
+          clearTimeout(timer);
+          ctx.signal.removeEventListener(&quot;abort&quot;, onAbort);
+          const body = guardOutput(combined.trim() || `(exit code ${code ?? -1})`, &quot;bash&quot;, spillDir);
+          resolve({ content: body, isError: code !== 0 });
+        });
+      });
+    },
+  };
+
+  return [readTool, writeTool, editTool, grepTool, bashTool];
+}
+
+export interface BatchPartition {
+  parallel: boolean;
+  calls: Array&lt;{ index: number; call: ToolCallRequest; tool?: ToolDef }&gt;;
+}
+
+/**
+ * Partition tool calls into adjacent concurrent-safe batches and exclusive barriers:
+ * Example: [Read, Grep, Edit, Read] -&gt; [Parallel(Read, Grep), Serial(Edit), Parallel(Read)].
+ */
+export function partitionToolCalls(
+  calls: ToolCallRequest[],
+  registry: Map&lt;string, ToolDef&gt;,
+): BatchPartition[] {
+  const partitions: BatchPartition[] = [];
+  for (let i = 0; i &lt; calls.length; i++) {
+    const call = calls[i];
+    const tool = registry.get(call.name);
+    const isSafe = Boolean(tool?.concurrencySafe);
+    const last = partitions[partitions.length - 1];
+    if (isSafe &amp;&amp; last &amp;&amp; last.parallel) {
+      last.calls.push({ index: i, call, tool });
+    } else {
+      partitions.push({ parallel: isSafe, calls: [{ index: i, call, tool }] });
+    }
+  }
+  return partitions;
+}
+
+export async function executeToolBatch(
+  calls: ToolCallRequest[],
+  registry: Map&lt;string, ToolDef&gt;,
+  ctx: ToolContext,
+  emit: (event: AgentEvent) =&gt; void,
+  preHook?: PreToolUseHook,
+): Promise&lt;Array&lt;Extract&lt;AgentMessage, { kind: &quot;toolResult&quot; }&gt;&gt;&gt; {
+  const results: Array&lt;Extract&lt;AgentMessage, { kind: &quot;toolResult&quot; }&gt;&gt; = new Array(calls.length);
+  const partitions = partitionToolCalls(calls, registry);
+
+  const runOne = async (index: number, call: ToolCallRequest, tool?: ToolDef) =&gt; {
+    const t0 = Date.now();
+    emit({ kind: &quot;tool_start&quot;, toolCallId: call.id, toolName: call.name });
+
+    if (ctx.signal.aborted) {
+      results[index] = {
+        kind: &quot;toolResult&quot;,
+        toolCallId: call.id,
+        toolName: call.name,
+        content: &quot;[Aborted] Cancelled before execution.&quot;,
+        isError: true,
+      };
+      emit({ kind: &quot;tool_end&quot;, toolCallId: call.id, toolName: call.name, isError: true, durationMs: 0 });
+      return;
+    }
+
+    if (!tool) {
+      results[index] = {
+        kind: &quot;toolResult&quot;,
+        toolCallId: call.id,
+        toolName: call.name,
+        content: `Unknown tool: ${call.name}`,
+        isError: true,
+      };
+      emit({ kind: &quot;tool_end&quot;, toolCallId: call.id, toolName: call.name, isError: true, durationMs: 0 });
+      return;
+    }
+
+    let effectiveArgs = { ...call.arguments };
+    if (preHook) {
+      const verdict = await preHook(call, tool);
+      if (verdict.kind === &quot;block&quot;) {
+        results[index] = {
+          kind: &quot;toolResult&quot;,
+          toolCallId: call.id,
+          toolName: call.name,
+          content: `[Blocked by PreToolUse] ${verdict.reason}`,
+          isError: true,
+        };
+        emit({
+          kind: &quot;tool_end&quot;,
+          toolCallId: call.id,
+          toolName: call.name,
+          isError: true,
+          durationMs: Date.now() - t0,
+        });
+        return;
+      }
+      if (verdict.updatedArgs) effectiveArgs = { ...verdict.updatedArgs };
+    }
+
+    try {
+      const out = await tool.execute(effectiveArgs, ctx);
+      results[index] = {
+        kind: &quot;toolResult&quot;,
+        toolCallId: call.id,
+        toolName: call.name,
+        content: out.content,
+        isError: Boolean(out.isError),
+      };
+    } catch (err) {
+      results[index] = {
+        kind: &quot;toolResult&quot;,
+        toolCallId: call.id,
+        toolName: call.name,
+        content: err instanceof Error ? err.message : String(err),
+        isError: true,
+      };
+    }
+
+    emit({
+      kind: &quot;tool_end&quot;,
+      toolCallId: call.id,
+      toolName: call.name,
+      isError: results[index].isError,
+      durationMs: Date.now() - t0,
+    });
+  };
+
+  for (let b = 0; b &lt; partitions.length; b++) {
+    const part = partitions[b];
+    emit({
+      kind: &quot;tool_batch_start&quot;,
+      batchIndex: b,
+      parallel: part.parallel,
+      tools: part.calls.map((c) =&gt; c.call.name),
+    });
+    if (part.parallel &amp;&amp; part.calls.length &gt; 1) {
+      await Promise.all(part.calls.map((c) =&gt; runOne(c.index, c.call, c.tool)));
+    } else {
+      for (const c of part.calls) {
+        await runOne(c.index, c.call, c.tool);
+      }
+    }
+  }
+
+  return results;
+}</code></pre></div>
+  <div class="code-tab-panel" data-panel="skills" hidden><pre><code class="language-ts">/**
+ * Context Discovery &amp; Progressive Disclosure (Skills):
+ * - Discovers AGENTS.md / CLAUDE.md from workspace root down to cwd.
+ * - Parses SKILL.md YAML frontmatter into a tiny &lt;available_skills&gt; catalog (~40 tokens/skill),
+ *   deferring full body loading until the model reads the referenced SKILL.md on demand.
+ */
+
+import fs from &quot;node:fs&quot;;
+import path from &quot;node:path&quot;;
+
+export interface SkillMetadata {
+  name: string;
+  description: string;
+  filePath: string;
+}
+
+export function loadProjectInstructions(workspaceRoot: string, cwd: string = workspaceRoot): string {
+  const root = path.resolve(workspaceRoot);
+  const current = path.resolve(cwd);
+  const rel = path.relative(root, current);
+  if (rel.startsWith(&quot;..&quot;)) {
+    throw new Error(`cwd (${current}) must be inside workspaceRoot (${root})`);
+  }
+
+  const dirs: string[] = [root];
+  if (rel &amp;&amp; rel !== &quot;.&quot;) {
+    let acc = root;
+    for (const seg of rel.split(path.sep)) {
+      acc = path.join(acc, seg);
+      dirs.push(acc);
+    }
+  }
+
+  const sections: string[] = [];
+  const candidates = [&quot;AGENTS.override.md&quot;, &quot;AGENTS.md&quot;, &quot;CLAUDE.md&quot;];
+  for (const dir of dirs) {
+    for (const filename of candidates) {
+      const full = path.join(dir, filename);
+      if (fs.existsSync(full) &amp;&amp; fs.statSync(full).isFile()) {
+        const text = fs.readFileSync(full, &quot;utf8&quot;).trim();
+        if (text) {
+          sections.push(`&lt;!-- ${path.relative(root, full) || filename} --&gt;\n${text}`);
+        }
+        break;
+      }
+    }
+  }
+  return sections.join(&quot;\n\n&quot;);
+}
+
+function parseFrontmatter(markdown: string): { name?: string; description?: string; body: string } {
+  const match = markdown.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
+  if (!match) return { body: markdown };
+  const yaml = match[1];
+  const body = match[2];
+  let name: string | undefined;
+  let description: string | undefined;
+  for (const line of yaml.split(/\r?\n/)) {
+    const kv = line.match(/^([a-zA-Z0-9_-]+):\s*(.+)$/);
+    if (!kv) continue;
+    const val = kv[2].trim().replace(/^[&quot;&#x27;]|[&quot;&#x27;]$/g, &quot;&quot;);
+    if (kv[1] === &quot;name&quot;) name = val;
+    if (kv[1] === &quot;description&quot;) description = val;
+  }
+  return { name, description, body };
+}
+
+export function discoverSkills(skillRoots: string[]): SkillMetadata[] {
+  const seen = new Set&lt;string&gt;();
+  const skills: SkillMetadata[] = [];
+
+  for (const root of skillRoots) {
+    if (!fs.existsSync(root)) continue;
+    const entries = fs.readdirSync(root, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const skillFile = path.join(root, entry.name, &quot;SKILL.md&quot;);
+      if (!fs.existsSync(skillFile)) continue;
+      const raw = fs.readFileSync(skillFile, &quot;utf8&quot;);
+      const parsed = parseFrontmatter(raw);
+      const name = parsed.name ?? entry.name;
+      if (seen.has(name)) continue;
+      seen.add(name);
+      skills.push({
+        name,
+        description: parsed.description ?? &quot;(no description)&quot;,
+        filePath: skillFile,
+      });
+    }
+  }
+  return skills.sort((a, b) =&gt; a.name.localeCompare(b.name));
+}
+
+function escapeXml(value: string): string {
+  return value.replaceAll(&quot;&amp;&quot;, &quot;&amp;amp;&quot;).replaceAll(&quot;&lt;&quot;, &quot;&amp;lt;&quot;).replaceAll(&quot;&gt;&quot;, &quot;&amp;gt;&quot;);
+}
+
+export function formatSkillsCatalog(skills: SkillMetadata[]): string {
+  if (skills.length === 0) return &quot;&quot;;
+  const lines = [&quot;&lt;available_skills&gt;&quot;];
+  for (const s of skills) {
+    lines.push(
+      `  &lt;skill name=&quot;${escapeXml(s.name)}&quot; location=&quot;${escapeXml(s.filePath)}&quot;&gt;${escapeXml(s.description)}&lt;/skill&gt;`,
+    );
+  }
+  lines.push(&quot;&lt;/available_skills&gt;&quot;);
+  return lines.join(&quot;\n&quot;);
+}
+
+export function readSkillBody(skillFilePath: string): string {
+  const raw = fs.readFileSync(skillFilePath, &quot;utf8&quot;);
+  return parseFrontmatter(raw).body.trim();
+}</code></pre></div>
+  <div class="code-tab-panel" data-panel="llm" hidden><pre><code class="language-ts">/**
+ * Wire protocol adapter + deterministic KV-Cache prefix builder + FauxProvider for unit tests.
+ */
+
+import type { LlmProvider, LlmRequest, LlmResponse, ToolDef } from &quot;./types.ts&quot;;
+
+/**
+ * Assemble an immutable, byte-stable system prefix:
+ * [Base Preamble] + [Project Instructions (AGENTS.md)] + [Skills Metadata Catalog]
+ * Tool declarations are sorted deterministically by name to maximize KV-Cache prefix hits.
+ */
+export function buildStableSystemPrompt(
+  basePreamble: string,
+  projectInstructions: string,
+  skillsCatalog: string,
+): string {
+  const parts = [basePreamble.trim()];
+  if (projectInstructions.trim()) {
+    parts.push(&quot;## Project Instructions\n\n&quot; + projectInstructions.trim());
+  }
+  if (skillsCatalog.trim()) {
+    parts.push(&quot;## Available Skills (Load full SKILL.md via read on demand)\n\n&quot; + skillsCatalog.trim());
+  }
+  return parts.join(&quot;\n\n&quot;);
+}
+
+export function toSortedToolSpecs(tools: ToolDef[]): LlmRequest[&quot;tools&quot;] {
+  return [...tools]
+    .sort((a, b) =&gt; a.name.localeCompare(b.name))
+    .map((t) =&gt; ({ name: t.name, description: t.description, parameters: t.parameters }));
+}
+
+export function isContextOverflowError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /context.?length|context.?overflow|maximum context|413|too many tokens/i.test(msg);
+}
+
+export class OpenAICompatibleProvider implements LlmProvider {
+  readonly name: string;
+  private readonly baseUrl: string;
+  private readonly apiKey: string;
+  private readonly model: string;
+
+  constructor(opts: { baseUrl: string; apiKey: string; model: string; name?: string }) {
+    this.baseUrl = opts.baseUrl.replace(/\/+$/, &quot;&quot;);
+    this.apiKey = opts.apiKey;
+    this.model = opts.model;
+    this.name = opts.name ?? &quot;openai-compatible&quot;;
+  }
+
+  async stream(req: LlmRequest, onDelta: (text: string) =&gt; void): Promise&lt;LlmResponse&gt; {
+    const messages = [{ role: &quot;system&quot;, content: req.systemPrompt }, ...req.messages];
+    const tools = req.tools.map((t) =&gt; ({
+      type: &quot;function&quot;,
+      function: { name: t.name, description: t.description, parameters: t.parameters },
+    }));
+
+    const res = await fetch(`${this.baseUrl}/chat/completions`, {
+      method: &quot;POST&quot;,
+      headers: {
+        &quot;Content-Type&quot;: &quot;application/json&quot;,
+        Authorization: `Bearer ${this.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: this.model,
+        messages,
+        tools: tools.length &gt; 0 ? tools : undefined,
+        stream: false,
+      }),
+      signal: req.signal,
+    });
+
+    if (!res.ok) {
+      const body = await res.text();
+      throw new Error(`LLM HTTP ${res.status}: ${body}`);
+    }
+
+    const data = (await res.json()) as {
+      choices?: Array&lt;{
+        finish_reason?: string;
+        message?: {
+          content?: string | null;
+          tool_calls?: Array&lt;{ id: string; function: { name: string; arguments: string } }&gt;;
+        };
+      }&gt;;
+      usage?: {
+        prompt_tokens?: number;
+        completion_tokens?: number;
+        prompt_tokens_details?: { cached_tokens?: number };
+      };
+    };
+
+    const choice = data.choices?.[0];
+    const text = choice?.message?.content ?? &quot;&quot;;
+    if (text) onDelta(text);
+
+    const toolCalls = (choice?.message?.tool_calls ?? []).map((tc) =&gt; ({
+      id: tc.id,
+      name: tc.function.name,
+      arguments: JSON.parse(tc.function.arguments || &quot;{}&quot;) as Record&lt;string, unknown&gt;,
+    }));
+
+    const inputTokens = data.usage?.prompt_tokens ?? 0;
+    const cachedTokens = data.usage?.prompt_tokens_details?.cached_tokens ?? 0;
+
+    return {
+      content: text,
+      toolCalls,
+      stopReason: toolCalls.length &gt; 0 ? &quot;tool_calls&quot; : &quot;stop&quot;,
+      usage: {
+        input: Math.max(0, inputTokens - cachedTokens),
+        output: data.usage?.completion_tokens ?? 0,
+        cacheRead: cachedTokens,
+        cacheWrite: 0,
+      },
+    };
+  }
+}
+
+export type FauxStep =
+  | { kind: &quot;response&quot;; response: LlmResponse; delayMs?: number }
+  | { kind: &quot;error&quot;; error: Error };
+
+/** Deterministic scripted LLM provider for zero-cost unit tests (mirrors Pi&#x27;s test/suite faux provider). */
+export class FauxProvider implements LlmProvider {
+  readonly name = &quot;faux&quot;;
+  readonly recordedRequests: LlmRequest[] = [];
+  private readonly steps: FauxStep[];
+  private cursor = 0;
+
+  constructor(steps: FauxStep[]) {
+    this.steps = steps;
+  }
+
+  async stream(req: LlmRequest, onDelta: (text: string) =&gt; void): Promise&lt;LlmResponse&gt; {
+    this.recordedRequests.push(req);
+    const step = this.steps[this.cursor++];
+    if (!step) {
+      return {
+        content: &quot;(faux stream exhausted)&quot;,
+        toolCalls: [],
+        stopReason: &quot;stop&quot;,
+        usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0 },
+      };
+    }
+    if (step.kind === &quot;error&quot;) throw step.error;
+    if (step.delayMs) {
+      await new Promise&lt;void&gt;((resolve, reject) =&gt; {
+        const timer = setTimeout(resolve, step.delayMs);
+        req.signal.addEventListener(
+          &quot;abort&quot;,
+          () =&gt; {
+            clearTimeout(timer);
+            reject(new Error(&quot;Aborted during model stream&quot;));
+          },
+          { once: true },
+        );
+      });
+    }
+    if (step.response.content) onDelta(step.response.content);
+    return step.response;
+  }
+}</code></pre></div>
+  <div class="code-tab-panel" data-panel="loop" hidden><pre><code class="language-ts">/**
+ * Production Agent Loop synthesizing the four studied harnesses:
+ * - Steering queue (checked before sampling &amp; after every tool batch, never mid-tool)
+ * - Follow-up queue (checked only when the loop would otherwise settle)
+ * - Cooperative AbortController + dangling tool-call repair via SessionTree
+ * - Context overflow detection + 3-attempt Auto-Compact circuit breaker
+ * - 4-counter UsageMetrics (input, output, cacheRead, cacheWrite)
+ */
+
+import { isContextOverflowError, toSortedToolSpecs } from &quot;./llm.ts&quot;;
+import { SessionTree } from &quot;./session.ts&quot;;
+import { executeToolBatch } from &quot;./tools.ts&quot;;
+import type {
+  AgentEvent,
+  LlmProvider,
+  PreToolUseHook,
+  ToolDef,
+  UsageMetrics,
+} from &quot;./types.ts&quot;;
+
+export interface MiniAgentOptions {
+  cwd: string;
+  session: SessionTree;
+  provider: LlmProvider;
+  systemPrompt: string;
+  tools: ToolDef[];
+  preToolUse?: PreToolUseHook;
+  maxTurns?: number;
+  maxCompactAttempts?: number;
+  keepTailEntries?: number;
+}
+
+export class MiniAgent {
+  private readonly cwd: string;
+  readonly session: SessionTree;
+  private readonly provider: LlmProvider;
+  private readonly systemPrompt: string;
+  private readonly tools: Map&lt;string, ToolDef&gt;;
+  private readonly preToolUse?: PreToolUseHook;
+  private readonly maxTurns: number;
+  private readonly maxCompactAttempts: number;
+  private readonly keepTailEntries: number;
+
+  private steeringQueue: string[] = [];
+  private followUpQueue: string[] = [];
+  private listeners: Array&lt;(event: AgentEvent) =&gt; void&gt; = [];
+  private activeController: AbortController | null = null;
+
+  constructor(opts: MiniAgentOptions) {
+    this.cwd = opts.cwd;
+    this.session = opts.session;
+    this.provider = opts.provider;
+    this.systemPrompt = opts.systemPrompt;
+    this.tools = new Map(opts.tools.map((t) =&gt; [t.name, t]));
+    this.preToolUse = opts.preToolUse;
+    this.maxTurns = opts.maxTurns ?? 20;
+    this.maxCompactAttempts = opts.maxCompactAttempts ?? 3;
+    this.keepTailEntries = opts.keepTailEntries ?? 2;
+  }
+
+  subscribe(listener: (event: AgentEvent) =&gt; void): () =&gt; void {
+    this.listeners.push(listener);
+    return () =&gt; {
+      this.listeners = this.listeners.filter((l) =&gt; l !== listener);
+    };
+  }
+
+  private emit(event: AgentEvent): void {
+    for (const l of this.listeners) l(event);
+  }
+
+  steer(message: string): void {
+    this.steeringQueue.push(message);
+  }
+
+  followUp(message: string): void {
+    this.followUpQueue.push(message);
+  }
+
+  abort(): void {
+    this.activeController?.abort();
+  }
+
+  /** Non-destructive compaction: summarizes prefix into a CompactionEntry while keeping tail entries. */
+  compactHistory(): { compacted: boolean; droppedCount: number } {
+    const branch = this.session.getActiveBranch();
+    if (branch.length &lt;= this.keepTailEntries + 1) {
+      return { compacted: false, droppedCount: 0 };
+    }
+    const cutIdx = branch.length - this.keepTailEntries;
+    const prefix = branch.slice(0, cutIdx);
+    const firstKept = branch[cutIdx];
+    const summaryLines: string[] = [];
+    for (const e of prefix) {
+      if (e.kind === &quot;message&quot;) {
+        if (e.message.kind === &quot;user&quot;) summaryLines.push(`User: ${e.message.content.slice(0, 140)}`);
+        else if (e.message.kind === &quot;assistant&quot; &amp;&amp; e.message.content) {
+          summaryLines.push(`Assistant: ${e.message.content.slice(0, 140)}`);
+        }
+      } else if (e.kind === &quot;compaction&quot;) {
+        summaryLines.push(`Prior summary: ${e.summary.slice(0, 140)}`);
+      }
+    }
+    const summary = summaryLines.join(&quot;\n&quot;) || &quot;Earlier conversation compacted.&quot;;
+    this.session.appendCompaction(summary, firstKept.id, prefix.length * 100);
+    this.emit({ kind: &quot;compaction&quot;, summary, droppedCount: prefix.length });
+    return { compacted: true, droppedCount: prefix.length };
+  }
+
+  async run(initialPrompt: string): Promise&lt;{ status: &quot;completed&quot; | &quot;aborted&quot; | &quot;error&quot;; totalUsage: UsageMetrics }&gt; {
+    const totalUsage: UsageMetrics = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+    const controller = new AbortController();
+    this.activeController = controller;
+    this.emit({ kind: &quot;agent_start&quot;, sessionId: this.session.sessionId });
+    this.session.appendMessage({ kind: &quot;user&quot;, content: initialPrompt });
+
+    let turn = 0;
+    let compactAttempts = 0;
+
+    try {
+      while (turn &lt; this.maxTurns) {
+        if (controller.signal.aborted) {
+          this.emit({ kind: &quot;agent_end&quot;, status: &quot;aborted&quot;, totalUsage });
+          return { status: &quot;aborted&quot;, totalUsage };
+        }
+
+        // Poll Steering queue at safe turn boundary before sampling
+        while (this.steeringQueue.length &gt; 0) {
+          const msg = this.steeringQueue.shift()!;
+          this.session.appendMessage({ kind: &quot;user&quot;, content: `[Steering] ${msg}` });
+        }
+
+        turn += 1;
+        this.emit({ kind: &quot;turn_start&quot;, turn });
+
+        let response;
+        try {
+          response = await this.provider.stream(
+            {
+              systemPrompt: this.systemPrompt,
+              tools: toSortedToolSpecs([...this.tools.values()]),
+              messages: this.session.projectForLlm(),
+              signal: controller.signal,
+            },
+            (delta) =&gt; this.emit({ kind: &quot;text_delta&quot;, delta }),
+          );
+          compactAttempts = 0; // Reset circuit breaker after a healthy response
+        } catch (err) {
+          if (controller.signal.aborted) {
+            this.emit({ kind: &quot;agent_end&quot;, status: &quot;aborted&quot;, totalUsage });
+            return { status: &quot;aborted&quot;, totalUsage };
+          }
+          if (isContextOverflowError(err) &amp;&amp; compactAttempts &lt; this.maxCompactAttempts) {
+            compactAttempts += 1;
+            const res = this.compactHistory();
+            if (res.compacted) {
+              turn -= 1; // Do not charge turn budget for overflow recovery retry
+              continue;
+            }
+          }
+          const errMsg = err instanceof Error ? err.message : String(err);
+          this.emit({ kind: &quot;agent_end&quot;, status: &quot;error&quot;, totalUsage, error: errMsg });
+          return { status: &quot;error&quot;, totalUsage };
+        }
+
+        totalUsage.input += response.usage.input;
+        totalUsage.output += response.usage.output;
+        totalUsage.cacheRead += response.usage.cacheRead;
+        totalUsage.cacheWrite += response.usage.cacheWrite;
+
+        this.session.appendMessage({
+          kind: &quot;assistant&quot;,
+          content: response.content,
+          toolCalls: response.toolCalls,
+          stopReason: response.stopReason,
+        });
+
+        // Do not execute tool calls if output was truncated at length limit
+        if (response.toolCalls.length &gt; 0 &amp;&amp; response.stopReason !== &quot;length&quot;) {
+          const results = await executeToolBatch(
+            response.toolCalls,
+            this.tools,
+            { cwd: this.cwd, signal: controller.signal },
+            (ev) =&gt; this.emit(ev),
+            this.preToolUse,
+          );
+          for (const res of results) {
+            this.session.appendMessage(res);
+          }
+          this.emit({ kind: &quot;turn_end&quot;, turn, stopReason: response.stopReason, usage: response.usage });
+          continue;
+        }
+
+        this.emit({ kind: &quot;turn_end&quot;, turn, stopReason: response.stopReason, usage: response.usage });
+
+        // Drain any steering queued while model streamed final text
+        if (this.steeringQueue.length &gt; 0) {
+          continue;
+        }
+        // Only poll follow-up queue once the loop would otherwise go idle
+        if (this.followUpQueue.length &gt; 0) {
+          const nextTask = this.followUpQueue.shift()!;
+          this.session.appendMessage({ kind: &quot;user&quot;, content: nextTask });
+          continue;
+        }
+        break;
+      }
+
+      this.emit({ kind: &quot;agent_end&quot;, status: &quot;completed&quot;, totalUsage });
+      return { status: &quot;completed&quot;, totalUsage };
+    } finally {
+      if (this.activeController === controller) {
+        this.activeController = null;
+      }
+    }
+  }
+}</code></pre></div>
+  <div class="code-tab-panel" data-panel="cli" hidden><pre><code class="language-ts">/**
+ * Minimal CLI entry point supporting Interactive REPL and --json headless JSONL mode.
+ * Mirrors Pi&#x27;s output-guard discipline: in --json mode, stray stdout writes redirect to stderr.
+ */
+
+import path from &quot;node:path&quot;;
+import readline from &quot;node:readline&quot;;
+import { buildStableSystemPrompt, OpenAICompatibleProvider } from &quot;./llm.ts&quot;;
+import { MiniAgent } from &quot;./loop.ts&quot;;
+import { SessionTree } from &quot;./session.ts&quot;;
+import { discoverSkills, formatSkillsCatalog, loadProjectInstructions } from &quot;./skills.ts&quot;;
+import { createBuiltinTools } from &quot;./tools.ts&quot;;
+
+function installStdoutGuard(): (line: string) =&gt; void {
+  const rawWrite = process.stdout.write.bind(process.stdout);
+  process.stdout.write = ((chunk: string | Uint8Array, ...rest: unknown[]) =&gt; {
+    return (process.stderr.write as (...a: unknown[]) =&gt; boolean)(chunk, ...rest);
+  }) as typeof process.stdout.write;
+  return (line: string) =&gt; {
+    rawWrite(line + &quot;\n&quot;);
+  };
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  const jsonMode = args.includes(&quot;--json&quot;);
+  const promptArg = args.filter((a) =&gt; !a.startsWith(&quot;--&quot;)).join(&quot; &quot;).trim();
+  const cwd = process.cwd();
+
+  const emitJsonLine = jsonMode ? installStdoutGuard() : null;
+  const sessionPath = path.join(cwd, &quot;.mini-agent&quot;, &quot;session.jsonl&quot;);
+  const session = new SessionTree(sessionPath);
+  const instructions = loadProjectInstructions(cwd);
+  const skills = discoverSkills([path.join(cwd, &quot;.skills&quot;)]);
+  const systemPrompt = buildStableSystemPrompt(
+    &quot;You are a disciplined coding assistant running inside mini-agent.&quot;,
+    instructions,
+    formatSkillsCatalog(skills),
+  );
+
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) {
+    console.error(&quot;Missing OPENAI_API_KEY. Set OPENAI_API_KEY (and optional OPENAI_BASE_URL / MINI_MODEL) or run `node --test`.&quot;);
+    process.exit(1);
+  }
+
+  const provider = new OpenAICompatibleProvider({
+    baseUrl: process.env.OPENAI_BASE_URL ?? &quot;https://api.openai.com/v1&quot;,
+    apiKey,
+    model: process.env.MINI_MODEL ?? &quot;gpt-4.1-mini&quot;,
+  });
+
+  const agent = new MiniAgent({
+    cwd,
+    session,
+    provider,
+    systemPrompt,
+    tools: createBuiltinTools(cwd),
+  });
+
+  agent.subscribe((ev) =&gt; {
+    if (emitJsonLine) {
+      emitJsonLine(JSON.stringify(ev));
+      return;
+    }
+    if (ev.kind === &quot;text_delta&quot;) process.stdout.write(ev.delta);
+    else if (ev.kind === &quot;tool_start&quot;) console.log(`\n[tool] -&gt; ${ev.toolName}`);
+    else if (ev.kind === &quot;tool_end&quot;) console.log(`[tool] &lt;- ${ev.toolName} (${ev.durationMs}ms${ev.isError ? &quot;, error&quot; : &quot;&quot;})`);
+    else if (ev.kind === &quot;agent_end&quot;) console.log(`\n[done: ${ev.status}]`);
+  });
+
+  if (promptArg) {
+    await agent.run(promptArg);
+    return;
+  }
+
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  console.log(&quot;mini-agent REPL ready. Type prompt and press Enter (Ctrl+C to exit):&quot;);
+  for await (const line of rl) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    await agent.run(trimmed);
+  }
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  main().catch((err) =&gt; {
+    console.error(err);
+    process.exit(1);
+  });
+}</code></pre></div>
+  <div class="code-tab-panel" data-panel="test" hidden><pre><code class="language-ts">import assert from &quot;node:assert/strict&quot;;
+import fs from &quot;node:fs&quot;;
+import os from &quot;node:os&quot;;
+import path from &quot;node:path&quot;;
+import test from &quot;node:test&quot;;
+import { buildStableSystemPrompt, FauxProvider } from &quot;../src/llm.ts&quot;;
+import { MiniAgent } from &quot;../src/loop.ts&quot;;
+import { SessionTree } from &quot;../src/session.ts&quot;;
+import { discoverSkills, formatSkillsCatalog, loadProjectInstructions, readSkillBody } from &quot;../src/skills.ts&quot;;
+import { createBuiltinTools, executeToolBatch, guardOutput } from &quot;../src/tools.ts&quot;;
+import type { AgentEvent, ToolDef } from &quot;../src/types.ts&quot;;
+
+function makeTempWorkspace(): string {
+  return fs.mkdtempSync(path.join(os.tmpdir(), &quot;mini-agent-test-&quot;));
+}
+
+test(&quot;Adjacent safe batching overlaps read-only tools and serializes write barriers&quot;, async () =&gt; {
+  const cwd = makeTempWorkspace();
+  const timeline: string[] = [];
+
+  const delayRead: ToolDef = {
+    name: &quot;slow_read&quot;,
+    description: &quot;read&quot;,
+    parameters: {},
+    concurrencySafe: true,
+    replaySafe: true,
+    async execute(args) {
+      timeline.push(`start:${args.id}`);
+      await new Promise((r) =&gt; setTimeout(r, 40));
+      timeline.push(`end:${args.id}`);
+      return { content: `read:${args.id}` };
+    },
+  };
+
+  const serialWrite: ToolDef = {
+    name: &quot;write_barrier&quot;,
+    description: &quot;write&quot;,
+    parameters: {},
+    concurrencySafe: false,
+    replaySafe: false,
+    async execute(args) {
+      timeline.push(`start:${args.id}`);
+      await new Promise((r) =&gt; setTimeout(r, 15));
+      timeline.push(`end:${args.id}`);
+      return { content: `write:${args.id}` };
+    },
+  };
+
+  const registry = new Map&lt;string, ToolDef&gt;([
+    [delayRead.name, delayRead],
+    [serialWrite.name, serialWrite],
+  ]);
+
+  const events: AgentEvent[] = [];
+  const results = await executeToolBatch(
+    [
+      { id: &quot;1&quot;, name: &quot;slow_read&quot;, arguments: { id: &quot;r1&quot; } },
+      { id: &quot;2&quot;, name: &quot;slow_read&quot;, arguments: { id: &quot;r2&quot; } },
+      { id: &quot;3&quot;, name: &quot;write_barrier&quot;, arguments: { id: &quot;w1&quot; } },
+      { id: &quot;4&quot;, name: &quot;slow_read&quot;, arguments: { id: &quot;r3&quot; } },
+    ],
+    registry,
+    { cwd, signal: new AbortController().signal },
+    (e) =&gt; events.push(e),
+  );
+
+  // r1 and r2 must both start before either ends (parallel batch 0)
+  assert.equal(timeline.slice(0, 2).join(&quot;,&quot;), &quot;start:r1,start:r2&quot;);
+  // w1 cannot start until both r1 and r2 finished
+  assert.equal(timeline[4], &quot;start:w1&quot;);
+  assert.equal(timeline[5], &quot;end:w1&quot;);
+  // r3 starts only after w1 barrier completes
+  assert.equal(timeline[6], &quot;start:r3&quot;);
+  // Result order strictly preserves model call order [r1, r2, w1, r3]
+  assert.deepEqual(
+    results.map((r) =&gt; r.content),
+    [&quot;read:r1&quot;, &quot;read:r2&quot;, &quot;write:w1&quot;, &quot;read:r3&quot;],
+  );
+  fs.rmSync(cwd, { recursive: true, force: true });
+});
+
+test(&quot;JSONL SessionTree supports branching, non-destructive compaction, and dangling toolCall repair&quot;, () =&gt; {
+  const cwd = makeTempWorkspace();
+  const sessionFile = path.join(cwd, &quot;session.jsonl&quot;);
+  const tree = new SessionTree(sessionFile);
+
+  const e1 = tree.appendMessage({ kind: &quot;user&quot;, content: &quot;step 1&quot; });
+  const e2 = tree.appendMessage({
+    kind: &quot;assistant&quot;,
+    content: &quot;calling read&quot;,
+    toolCalls: [{ id: &quot;tc_1&quot;, name: &quot;read&quot;, arguments: { path: &quot;a.txt&quot; } }],
+    stopReason: &quot;tool_calls&quot;,
+  });
+  // Simulate crash before toolResult arrived -&gt; projection must synthesize interrupted tool result
+  const repaired = tree.projectForLlm();
+  assert.equal(repaired.length, 3);
+  assert.equal(repaired[2].role, &quot;tool&quot;);
+  assert.match(repaired[2].content, /Interrupted/);
+
+  // Continue normally, compact, then branch back to e1
+  tree.appendMessage({ kind: &quot;toolResult&quot;, toolCallId: &quot;tc_1&quot;, toolName: &quot;read&quot;, content: &quot;ok&quot;, isError: false });
+  tree.appendCompaction(&quot;User asked step 1&quot;, e2.id, 500);
+  const compactedView = tree.projectForLlm();
+  assert.equal(compactedView[0].role, &quot;user&quot;);
+  assert.match(compactedView[0].content, /compaction_summary/);
+
+  tree.branch(e1.id);
+  tree.appendMessage({ kind: &quot;user&quot;, content: &quot;alt branch&quot; });
+  const altView = tree.projectForLlm();
+  assert.deepEqual(
+    altView.map((m) =&gt; m.content),
+    [&quot;step 1&quot;, &quot;alt branch&quot;],
+  );
+
+  // Reopen from disk and confirm JSONL persisted all branches
+  const reloaded = new SessionTree(sessionFile);
+  assert.ok(reloaded.getEntry(e2.id));
+  fs.rmSync(cwd, { recursive: true, force: true });
+});
+
+test(&quot;MiniAgent executes tools, handles Steering &amp; FollowUp queues, and respects PreToolUse &amp; workspace jail&quot;, async () =&gt; {
+  const cwd = makeTempWorkspace();
+  fs.writeFileSync(path.join(cwd, &quot;hello.txt&quot;), &quot;hello world\n&quot;, &quot;utf8&quot;);
+
+  const provider = new FauxProvider([
+    {
+      kind: &quot;response&quot;,
+      response: {
+        content: &quot;&quot;,
+        toolCalls: [
+          { id: &quot;c1&quot;, name: &quot;read&quot;, arguments: { path: &quot;hello.txt&quot; } },
+          { id: &quot;c2&quot;, name: &quot;read&quot;, arguments: { path: &quot;/etc/passwd&quot; } },
+          { id: &quot;c3&quot;, name: &quot;bash&quot;, arguments: { command: &quot;rm -rf /tmp/fake&quot; } },
+        ],
+        stopReason: &quot;tool_calls&quot;,
+        usage: { input: 100, output: 20, cacheRead: 80, cacheWrite: 20 },
+      },
+    },
+    {
+      kind: &quot;response&quot;,
+      response: {
+        content: &quot;Turn 1 done&quot;,
+        toolCalls: [],
+        stopReason: &quot;stop&quot;,
+        usage: { input: 120, output: 15, cacheRead: 100, cacheWrite: 0 },
+      },
+    },
+    {
+      kind: &quot;response&quot;,
+      response: {
+        content: &quot;FollowUp completed&quot;,
+        toolCalls: [],
+        stopReason: &quot;stop&quot;,
+        usage: { input: 140, output: 10, cacheRead: 120, cacheWrite: 0 },
+      },
+    },
+  ]);
+
+  const session = new SessionTree(null);
+  const agent = new MiniAgent({
+    cwd,
+    session,
+    provider,
+    systemPrompt: &quot;test&quot;,
+    tools: createBuiltinTools(cwd, cwd),
+    preToolUse: (call) =&gt;
+      call.name === &quot;bash&quot; &amp;&amp; String(call.arguments.command).includes(&quot;rm -rf&quot;)
+        ? { kind: &quot;block&quot;, reason: &quot;destructive command forbidden&quot; }
+        : { kind: &quot;allow&quot; },
+  });
+
+  agent.followUp(&quot;Please run follow-up&quot;);
+  agent.subscribe((ev) =&gt; {
+    if (ev.kind === &quot;tool_start&quot; &amp;&amp; ev.toolCallId === &quot;c1&quot;) {
+      agent.steer(&quot;focus on hello.txt&quot;);
+    }
+  });
+
+  const out = await agent.run(&quot;inspect hello.txt&quot;);
+  assert.equal(out.status, &quot;completed&quot;);
+  assert.equal(out.totalUsage.cacheRead, 300);
+
+  // Confirm c2 hit workspace jail, c3 hit PreToolUse, and steering + followUp were injected
+  const llmMsgs = session.projectForLlm();
+  assert.ok(llmMsgs.some((m) =&gt; m.role === &quot;tool&quot; &amp;&amp; m.content.includes(&quot;Security boundary violation&quot;)));
+  assert.ok(llmMsgs.some((m) =&gt; m.role === &quot;tool&quot; &amp;&amp; m.content.includes(&quot;Blocked by PreToolUse&quot;)));
+  assert.ok(llmMsgs.some((m) =&gt; m.role === &quot;user&quot; &amp;&amp; m.content.includes(&quot;[Steering] focus on hello.txt&quot;)));
+  assert.ok(llmMsgs.some((m) =&gt; m.role === &quot;user&quot; &amp;&amp; m.content === &quot;Please run follow-up&quot;));
+
+  fs.rmSync(cwd, { recursive: true, force: true });
+});
+
+test(&quot;Context overflow triggers bounded Auto-Compact circuit breaker (max 3 attempts)&quot;, async () =&gt; {
+  const cwd = makeTempWorkspace();
+  const session = new SessionTree(null);
+  session.appendMessage({ kind: &quot;user&quot;, content: &quot;old 1&quot; });
+  session.appendMessage({ kind: &quot;assistant&quot;, content: &quot;old a1&quot;, toolCalls: [], stopReason: &quot;stop&quot; });
+  session.appendMessage({ kind: &quot;user&quot;, content: &quot;old 2&quot; });
+  session.appendMessage({ kind: &quot;assistant&quot;, content: &quot;old a2&quot;, toolCalls: [], stopReason: &quot;stop&quot; });
+
+  const provider = new FauxProvider([
+    { kind: &quot;error&quot;, error: new Error(&quot;413 context_length_exceeded&quot;) },
+    {
+      kind: &quot;response&quot;,
+      response: {
+        content: &quot;Recovered after compaction!&quot;,
+        toolCalls: [],
+        stopReason: &quot;stop&quot;,
+        usage: { input: 50, output: 10, cacheRead: 0, cacheWrite: 50 },
+      },
+    },
+  ]);
+
+  const events: AgentEvent[] = [];
+  const agent = new MiniAgent({
+    cwd,
+    session,
+    provider,
+    systemPrompt: &quot;sys&quot;,
+    tools: [],
+    keepTailEntries: 2,
+  });
+  agent.subscribe((e) =&gt; events.push(e));
+
+  const res = await agent.run(&quot;trigger overflow&quot;);
+  assert.equal(res.status, &quot;completed&quot;);
+  assert.ok(events.some((e) =&gt; e.kind === &quot;compaction&quot;));
+  fs.rmSync(cwd, { recursive: true, force: true });
+});
+
+test(&quot;Output guard spills oversized payloads and Skills load metadata progressively&quot;, () =&gt; {
+  const cwd = makeTempWorkspace();
+  const huge = Array.from({ length: 2500 }, (_, i) =&gt; `line-${i}: ${&quot;x&quot;.repeat(30)}`).join(&quot;\n&quot;);
+  const guarded = guardOutput(huge, &quot;grep&quot;, cwd);
+  assert.match(guarded, /Output truncated: 2500 lines/);
+  assert.match(guarded, /Full output saved to/);
+
+  fs.writeFileSync(path.join(cwd, &quot;AGENTS.md&quot;), &quot;Always run tests before commit.&quot;, &quot;utf8&quot;);
+  const skillDir = path.join(cwd, &quot;.skills&quot;, &quot;deploy-check&quot;);
+  fs.mkdirSync(skillDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(skillDir, &quot;SKILL.md&quot;),
+    &quot;---\nname: deploy-check\ndescription: Verify release readiness\n---\n\n# Secret Long Instructions\nStep 1: check build.&quot;,
+    &quot;utf8&quot;,
+  );
+
+  const instr = loadProjectInstructions(cwd);
+  const skills = discoverSkills([path.join(cwd, &quot;.skills&quot;)]);
+  const prompt = buildStableSystemPrompt(&quot;Base&quot;, instr, formatSkillsCatalog(skills));
+
+  assert.ok(prompt.includes(&quot;Always run tests before commit.&quot;));
+  assert.ok(prompt.includes(&quot;&lt;skill name=\&quot;deploy-check\&quot;&quot;));
+  // Body must NOT enter initial system prompt (progressive disclosure!)
+  assert.equal(prompt.includes(&quot;Secret Long Instructions&quot;), false);
+  assert.match(readSkillBody(skills[0].filePath), /Secret Long Instructions/);
+
+  fs.rmSync(cwd, { recursive: true, force: true });
+});</code></pre></div>
+</div>
+
+        <h2 id="key-invariants-explained">五、逐模块关键工程细节拆解（初学者最易踩的 5 个坑）</h2>
+        <ol>
+          <li><strong>为什么 <code>toRepairedLlmMessages()</code> 必须独立维护 <code>pendingCalls</code> 状态？</strong><br/>在 <code>src/session.ts</code> 中，一旦 <code>assistant</code> 消息发出 <code>toolCalls</code>，在下一条非 <code>toolResult</code> 消息（或序列末尾）到达之前，如果发现有未匹配的 <code>toolCallId</code>，必须自动补齐 <code>[Interrupted]</code> 占位结果。否则只要用户按过一次 <code>Ctrl+C</code>，这条 Session 文件就永远废了，再恢复会话必报 HTTP 400。</li>
+          <li><strong>为什么 <code>partitionToolCalls()</code> 把未知工具和写工具都当作屏障？</strong><br/>在 <code>src/tools.ts</code> 中，只有显式声明 <code>concurrencySafe: true</code> 的工具（<code>read</code>、<code>grep</code>）才允许合批并发；一旦出现 <code>write</code>、<code>edit</code>、<code>bash</code> 或未知工具，立刻切分出串行屏障，而且对 <code>write/edit</code> 额外加了基于规范路径的 <code>withFileLock()</code>，彻底避免多轮编辑互相覆盖。</li>
+          <li><strong>为什么 <code>assertInsideWorkspace()</code> 必须调用 <code>fs.realpathSync()</code>？</strong><br/>如果只用 <code>path.resolve(workspaceRoot, targetPath)</code>，恶意或误创建的符号链接（例如工作区内一个指向 <code>/etc/passwd</code> 的软链）会轻松绕过字符串前缀检查。先解析真实物理路径再算 <code>path.relative()</code> 是文件工具的最基本防线。</li>
+          <li><strong>为什么 <code>toSortedToolSpecs()</code> 要在每次请求前按字母排序工具？</strong><br/>如果插件或动态配置注册顺序在两次启动间发生抖动，<code>tools</code> 数组顺序变化会直接导致上游 LLM 提供商的 Prefix KV-Cache 失效。固定排序能白捡高命中率。</li>
+          <li><strong>为什么 <code>cli.ts</code> 在 <code>--json</code> 模式下要劫持 <code>process.stdout.write</code>？</strong><br/>只要你把 Agent 集成进外部编辑器、Web UI 或脚本管道，<code>stdout</code> 就变成了一条严格的 JSONL 协议线缆。任何地方不小心写了一句调试 <code>console.log()</code>，没有这层 Guard 就会直接毁掉整条通信通道。</li>
+        </ol>
+
+        <h2 id="run-and-extend">六、本地运行命令与四道进阶实验题</h2>
+        <aside class="callout callout-source">
+          <div class="callout-title">立即在终端验证与运行 <code>mini-agent</code></div>
+          <div class="callout-body">
+            <pre><code class="language-bash"># 1. 零成本运行全部 5 组确定性架构单元测试（Node &gt;= 22.19 / 当前环境 Node v26.13.1）
+git clone git@github.com:xzwsloser/mini-agent.git && cd mini-agent
+node --test test/mini-agent.test.ts
+
+# 2. 接入真实 OpenAI / DeepSeek 兼容模型交互运行或 --json 模式运行
+export OPENAI_API_KEY="sk-..."
+export OPENAI_BASE_URL="https://api.deepseek.com/v1"   # 可选，默认 OpenAI
+export MINI_MODEL="deepseek-chat"
+node src/cli.ts "先阅读 src/loop.ts 并总结其状态机，不要修改文件"
+node src/cli.ts --json "列出当前目录结构"</code></pre>
+          </div>
+        </aside>
+
+        <h3>留给学习者的 4 个实战重构挑战（把前面各章真正吃透）</h3>
+        <ol>
+          <li><strong>实验 1（第 07 章 OS 沙箱实战）</strong>：改造 <code>src/tools.ts</code> 的 <code>bash</code> 工具，在 Linux 上用 <code>bwrap --ro-bind / / --bind $cwd $cwd --unshare-net</code> 包裹子进程，亲手对比「仅路径检查」与「内核不可逃逸」的区别。</li>
+          <li><strong>实验 2（第 08 章子代理实战）</strong>：新增一个 <code>delegate_task</code> 工具，内部实例化一个禁用 <code>delegate_task</code>（防递归）且独立新建内存 <code>SessionTree</code> 的子 <code>MiniAgent</code>，测试把 20 轮搜索噪音隔离在子代理中只返回 5 行摘要的效果。</li>
+          <li><strong>实验 3（第 03 章 CodeMode 实战）</strong>：在 Node 内利用 <code>node:vm</code> 或 QuickJS WASM 新增一个 <code>run_code</code> 工具，把 <code>read</code> 与 <code>grep</code> 暴露为异步函数给脚本调用，观察一次脚本循环替代 5 轮 LLM 往返后的 Token 变化。</li>
+          <li><strong>实验 4（第 06 章 MCP 实战）</strong>：编写一个极简 stdio JSON-RPC 客户端，连入任意开源 MCP Server，并亲手把 <code>createMcpToolName()</code> 的 64 字符 + SHA-256 防碰撞逻辑接入 <code>tools</code> 注册表。</li>
+        </ol>
+
+        <aside class="callout callout-tip">
+          <div class="callout-title">延伸阅读与完整开源仓库</div>
+          <div class="callout-body">
+            <p>想要继续深入理解工业级实现，可以查阅导读页整理的 <a href="../index.html#recommended-resources">Anthropic、OpenAI、Manus 与 Cloudflare 权威工程博客清单</a>；本章全部可运行代码与测试均已发布于独立仓库 <a href="https://github.com/xzwsloser/mini-agent" target="_blank" rel="noopener noreferrer"><code>xzwsloser/mini-agent</code></a>。</p>
+          </div>
+        </aside>
+
+        <nav class="chapter-nav" aria-label="章节导航">
+          <a href="./10-engineering-playbook.html" rel="prev">
+            <span class="chapter-nav-label">上一章</span>
+            <span class="chapter-nav-title">第 10 章：生产级 Agent Harness 工程手册</span>
+          </a>
+          <a href="../index.html" rel="next">
+            <span class="chapter-nav-label">回到起点</span>
+            <span class="chapter-nav-title">导读与全景地图</span>
+          </a>
+        </nav>
+      </article>
+    </main>
+
+    <aside class="toc-panel" aria-label="本页目录">
+      <h2 class="toc-heading">本页目录</h2>
+      <ul class="toc-list" id="toc-list">
+        <li class="toc-level-2"><a href="#tutorial-goal">一、学习目标：把前 10 章的精华浓缩进 ~700 行零依赖 TypeScript</a></li>
+        <li class="toc-level-2"><a href="#mini-agent-architecture">二、整体架构图与工程目录</a></li>
+        <li class="toc-level-2"><a href="#core-flowcharts">三、核心工作流：三大关键机制流程图（Mermaid）</a></li>
+        <li class="toc-level-2"><a href="#source-walkthrough">四、分模块核心源代码精读（完整可运行源码）</a></li>
+        <li class="toc-level-2"><a href="#key-invariants-explained">五、逐模块关键工程细节拆解（初学者最易踩的 5 个坑）</a></li>
+        <li class="toc-level-2"><a href="#run-and-extend">六、本地运行命令与四道进阶实验题</a></li>
+      </ul>
+    </aside>
+  </div>
+</body>
+</html>

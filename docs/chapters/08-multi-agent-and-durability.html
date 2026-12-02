@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>第 08 章：多 Agent 协作、子代理与持久化执行</title>
+  <script src="../assets/mermaid.min.js"></script>
+  <script src="../assets/app.js"></script>
+  <link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">跳到正文</a>
+  <div class="reading-progress" aria-hidden="true"></div>
+  <header class="mobile-header">
+    <button class="sidebar-toggle" id="sidebar-toggle" type="button" aria-label="打开章节目录" aria-controls="sidebar" aria-expanded="false">☰</button>
+    <a class="mobile-title" href="../index.html">Agent Harness 架构深潜</a>
+    <div class="theme-mobile-slot"></div>
+  </header>
+
+  <div class="page-shell">
+    <div class="sidebar-backdrop" hidden aria-hidden="true"></div>
+    <aside class="sidebar" id="sidebar" aria-labelledby="sidebar-title">
+      <button class="sidebar-close" type="button" aria-label="关闭章节目录">×</button>
+      <header class="sidebar-brand">
+        <a class="brand-title" id="sidebar-title" href="../index.html">Agent Harness 架构深潜</a>
+        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code</span>
+      </header>
+      <div class="sidebar-tools">
+        <input id="sidebar-filter" type="search" placeholder="搜索章节" aria-label="搜索章节" aria-controls="chapter-list" autocomplete="off">
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="深色主题" aria-pressed="false" title="切换到深色主题">☀</button>
+      </div>
+      <nav aria-label="全书章节">
+                <ol id="chapter-list">
+          <li><a class="nav-link" href="../index.html"><span class="nav-number" aria-hidden="true">—</span><span>导读与全景</span></a></li>
+          <li><a class="nav-link" href="./01-philosophy-and-architecture.html"><span class="nav-number">01</span><span>设计哲学与总体架构</span></a></li>
+          <li><a class="nav-link" href="./02-agent-loop.html"><span class="nav-number">02</span><span>Agent Loop 与控制流状态机</span></a></li>
+          <li><a class="nav-link" href="./03-tools-and-execution.html"><span class="nav-number">03</span><span>工具系统、执行调度与 CodeMode</span></a></li>
+          <li><a class="nav-link" href="./04-context-memory-sessions.html"><span class="nav-number">04</span><span>上下文工程、记忆系统与树状会话</span></a></li>
+          <li><a class="nav-link" href="./05-skills-and-plugins.html"><span class="nav-number">05</span><span>Skills 渐进式披露与插件化架构</span></a></li>
+          <li><a class="nav-link" href="./06-protocols.html"><span class="nav-number">06</span><span>交互协议栈：LLM Wire、MCP、ACP 与 RPC</span></a></li>
+          <li><a class="nav-link" href="./07-security-and-sandboxing.html"><span class="nav-number">07</span><span>安全模型、沙箱隔离与权限边界</span></a></li>
+          <li><a class="nav-link active" href="./08-multi-agent-and-durability.html" aria-current="page"><span class="nav-number">08</span><span>多 Agent 协作、子代理与持久化执行</span></a></li>
+          <li><a class="nav-link" href="./09-tui-telemetry-evals.html"><span class="nav-number">09</span><span>终端渲染、可观测性与评测闭环</span></a></li>
+          <li><a class="nav-link" href="./10-engineering-playbook.html"><span class="nav-number">10</span><span>生产级 Agent Harness 工程手册</span></a></li>
+          <li><a class="nav-link" href="./11-build-your-own-coding-agent.html"><span class="nav-number">11</span><span>实战：从零搭建 Coding Agent</span></a></li>
+        </ol>
+        <p class="sidebar-empty" role="status" hidden>没有匹配的章节</p>
+      </nav>
+      <a class="sidebar-repo-link" href="https://github.com/xzwsloser/mini-agent" target="_blank" rel="noopener noreferrer">↗ GitHub 源码 &amp; mini-agent</a>
+    </aside>
+
+    <main class="content-wrap" id="main-content" tabindex="-1">
+      <article class="main-article">
+        <header class="article-header">
+          <p class="article-meta"><span class="chapter-badge">CHAPTER 08</span><span class="reading-meta">全书 11 章</span></p>
+          <h1>第 08 章：多 Agent 协作、子代理与持久化执行</h1>
+        </header>
+        <h2 id="isolation-and-durability">一、核心命题：多 Agent 的第一性原理不是「拟人化角色扮演」，而是「上下文隔离与崩溃安全」</h2>
+        <aside class="callout callout-insight">
+          <div class="callout-title"><strong>结论先行</strong>：</div>
+          <div class="callout-body">
+            <p>业界常见一种伪多 Agent 设计——给三个 Agent 起名为「产品经理」「架构师」「测试员」并在同一个臃肿上下文里互相客套传话，结果成本翻三倍、幻觉滚雪球。在 Anthropic、Codex、DeepSeek 与 Pi 的源码中，多 Agent 协作与持久化运行真正解决的是两个硬核系统问题：</p>
+            <ol type="1">
+              <li><strong>上下文隔离与空间并行（Context &amp; Workspace Isolation）</strong>：让广度优先的脏探索（读 30 个文件、跑失败测试堆栈）死在子代理短暂窗口里，只把干净结论回传主代理；并通过独立 Git Worktree 解耦多路并发编辑冲突。</li>
+              <li><strong>长程任务的持久状态机（Durable Execution）</strong>：当一个 Agent 需要运行数十分钟、等待人类审批或遭遇 Worker 重启时，内存里的 <code>while</code> 循环会立刻灰飞烟灭；唯有把「意图、检查点、信号唤醒与幂等重放」写入持久化存储，Agent 才能真正跨崩溃存活。</li>
+            </ol>
+          </div>
+        </aside>
+        <figure class="diagram-figure">
+          <div class="diagram-frame">
+            <img src="../assets/images/08-multi-agent-patterns.svg" alt="多 Agent 拓扑与持久化执行运行时架构图" data-zoomable loading="lazy" />
+            <span class="diagram-zoom-hint">点击放大架构图</span>
+          </div>
+          <figcaption><strong>图 08 导读</strong>：四种代表性演化形态——(1) Claude Code 通过 <code>createSubagentContext</code> 隔离对话上下文与中止控制器；(2) Codex 将线程协调（<code>AgentControl</code>）与文件系统工作树（<code>WorktreeManager</code>）拆分为独立能力；(3) DeepSeek SuperAgent 用轻量事件路由器驱动后台工单 Worker；(4) Pi 凭借 <code>pi-durable</code> 事务状态机与 <code>chord</code> 跨进程对象运行时，打通单机持久化与分布式集群。</figcaption>
+        </figure>
+        <hr />
+        <h2 id="durable-workflow-evolution">二、设计思想演化：从临时对话循环到 Durable Workflow</h2>
+        <p>Anthropic 在《How we built our multi-agent research system》中用实验数据证明：对于高扇出、广度探索型任务，由 <strong>Lead Orchestrator 派发并行 Subagents</strong> 相比单 Agent 循环能带来巨大能力跃升——核心原因在于<strong>单个上下文窗口无法同时装下多条分支的原始网页/代码搜索噪声</strong>。</p>
+        <p>然而把任务拆成异步并发执行后，系统立刻面临分布式系统经典难题：</p>
+        <ul>
+          <li><strong>部分失败与僵尸状态</strong>：子任务跑到第 4 步时母进程崩溃了，重启后怎么知道第 1～3 步调过的外部 API 哪些可以重放（<code>safe</code>）、哪些有副作用不能重跑？</li>
+          <li><strong>工作区踩踏</strong>：两个并发子代理同时修改同一个仓库目录的同一文件怎么办？</li>
+          <li><strong>人类注意力瓶颈</strong>：如果每步都要开发者坐在终端前盯着，多 Agent 反而增加了操作负担；如何把仓库事件（Issue / PR）异步转为可控工单？</li>
+        </ul>
+        <hr />
+        <h2 id="per-system-durable-flows">多 Agent 协作与持久化状态机（Mermaid）</h2>
+        <p>下面四张图揭示「如何避免子代理互相踩踏」以及「崩溃重启后如何不重放有副作用的工具」：</p>
+        <div class="code-tabs" data-tabs>
+  <div class="code-tab-list" role="tablist">
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="d-pi">Pi `pi-durable` 状态机</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="d-codex">Codex 线程与 Worktree</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="d-claude">Claude Subagent 上下文</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="d-dsh">DeepSeek SuperAgent</button>
+  </div>
+  <div class="code-tab-panel active" data-panel="d-pi"><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">Pi TaskScheduler Intent-Before-Effect 与安全重放</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">stateDiagram-v2
+  [*] --&gt; pending: admitSubmission / #reserve 提交意图
+  pending --&gt; running: #start 分配执行权
+  running --&gt; waiting: 等待子任务 (join policy)
+  running --&gt; sleeping: 挂起等待 Timer / Signal
+  running --&gt; completing: 阶段完成准备结算
+  waiting --&gt; pending: 子任务就绪唤醒
+  sleeping --&gt; pending: deliverSignal() / 到期唤醒
+  running --&gt; pending: 进程崩溃重开 (restarts &lt;= 5)
+  completing --&gt; terminal: Storage.commit() 落盘并发布
+  note right of pending: ToolTask 恢复时仅当记录与工具同为 safe 才重放</pre>
+  </div>
+</div></div>
+  <div class="code-tab-panel" data-panel="d-codex" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">Codex AgentControl + WorktreeManager 并行隔离</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart LR
+  Parent[&quot;主 Thread&quot;] --&gt; Ctrl[&quot;AgentControl::spawn_agent_internal()&quot;]
+  Ctrl --&gt; Quota{&quot;检查 depth 与 slot 配额&quot;}
+  Quota -- &quot;允许&quot; --&gt; Child[&quot;新建 Child Thread + 独立 InputQueue 邮箱&quot;]
+  Quota -- &quot;超限&quot; --&gt; Reject[&quot;拒绝派生防递归爆炸&quot;]
+  Child -- &quot;需要修改代码&quot; --&gt; WT[&quot;WorktreeManager::create()&quot;]
+  WT --&gt; Bind[&quot;bind_thread() 创建独立 detached git checkout&quot;]
+  Bind --&gt; Work[&quot;子代理无冲突修改与测试 -&gt; 邮箱汇报主线程&quot;]</pre>
+  </div>
+</div></div>
+  <div class="code-tab-panel" data-panel="d-claude" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">Claude Code createSubagentContext() 隔离与收拢</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart TD
+  Lead[&quot;Lead query()&quot;] --&gt; Spawn[&quot;AgentTool 调用 runAgent()&quot;]
+  Spawn --&gt; Ctx[&quot;createSubagentContext()&quot;]
+  Ctx --&gt; Iso[&quot;独立 messages / readFileState / AbortController / Sidechain 日志&quot;]
+  Iso --&gt; Opt{&quot;fork 模式?&quot;}
+  Opt -- &quot;是&quot; --&gt; Reuse[&quot;继承父序列化前缀复用 KV-Cache&quot;]
+  Opt -- &quot;否 (默认)&quot; --&gt; Fresh[&quot;全新干净小窗口 (可选 omitClaudeMd)&quot;]
+  Reuse --&gt; Search[&quot;几十轮搜索/报错留在子窗口内&quot;]
+  Fresh --&gt; Search
+  Search --&gt; Summary[&quot;仅把浓缩结论作为 tool_result 返回 Lead&quot;]</pre>
+  </div>
+</div></div>
+  <div class="code-tab-panel" data-panel="d-dsh" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">DeepSeek SuperAgent Trigger-Mandate-Worker 闭环</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart LR
+  Event[&quot;GitHub Issue / PR / 飞书触发器&quot;] --&gt; Router[&quot;轻量 Router + Admission Matrix&quot;]
+  Router -- &quot;鉴权通过&quot; --&gt; Mandate[&quot;签发不可变 Mandate (边界与注意力预算)&quot;]
+  Mandate --&gt; Ticket[&quot;分配后台 Ticket Worker + 独立 Worktree&quot;]
+  Ticket --&gt; Run[&quot;Cordis + ACP 执行修改与自测&quot;]
+  Run --&gt; PR[&quot;发起 Pull Request 并回传需要人工裁决项&quot;]</pre>
+  </div>
+</div></div>
+</div>
+        <h2 id="harness-multi-agent-architectures">三、四大系统多 Agent 与持久化源码解剖</h2>
+        <h3 id="claude-code-subagents">1. Claude Code：上下文与状态隔离型子代理</h3>
+        <p>结合架构重构（<code>book/ch08-sub-agents.md</code>、<code>book/ch09-fork-agents.md</code>）与官方 <code>CHANGELOG.md</code> / Docs：</p>
+        <ul>
+          <li><strong>上下文隔离（<code>createSubagentContext()</code>）</strong>：<code>AgentTool</code> 调起子代理 <code>runAgent()</code> 时，会构建完全独立的 <code>messages</code>、<code>readFileState</code>、解析后工具池与独立 <code>AbortController</code>，并将子代理流水记入独立的 Sidechain 转录文件（官方 <code>CHANGELOG.md</code> 印证了独立子代理转录路径、每代理独立的 <code>autoCompactWindow</code> 以及可屏蔽项目说明的 <code>omitClaudeMd</code>）。</li>
+          <li><strong>缓存复用与隔离的权衡（Fork Agents）</strong>：重构分析中提到一类特殊分叉子代理会继承父代理序列化后的系统前缀与工具列表，以牺牲较大学习起点的代价换取极高的 KV-Cache 首字节命中率。</li>
+          <li><strong>并发与中止边界</strong>：常规子代理默认串行，仅在特定协调者模式下放开并行；而独立 <code>AbortController</code> 保证了子代理取消不会误杀父代理，同时其内部隔离依然是「会话与状态隔离」，底层文件系统隔离仍取决于部署环境。</li>
+        </ul>
+        <h3 id="codex-agents-and-worktrees">2. OpenAI Codex：线程邮箱、<code>AgentControl</code> 与 <code>WorktreeManager</code> 解耦</h3>
+        <p>Codex 没有把「子代理」和「独立代码目录」死死绑死在一起，而是做成了两套正交原语：</p>
+        <ul>
+          <li><strong>线程注册与邮箱投递（<a href="https://github.com/openai/codex/blob/main/codex-rs/core/src/agent/control/spawn.rs#L672" target="_blank" rel="noopener noreferrer">agent/control/spawn.rs</a> &amp; <a href="https://github.com/openai/codex/blob/main/codex-rs/core/src/agent/registry.rs#L93" target="_blank" rel="noopener noreferrer">registry.rs</a>）</strong>：<code>AgentControl</code> / <code>LocalAgentControl</code> 控制子线程派生，由注册表严格限定最大并发槽位（Slots）与嵌套深度（Depth），防止模型失控无限递归 Fork 耗尽资源。父子间通信直接投递进目标会话的 <code>InputQueue</code> 邮箱（<a href="https://github.com/openai/codex/blob/main/codex-rs/core/src/session/input_queue.rs#L253" target="_blank" rel="noopener noreferrer">input_queue.rs</a>）。</li>
+          <li><strong>独立托管 Git Worktree（<a href="https://github.com/openai/codex/blob/main/codex-rs/worktree/src/lib.rs#L62" target="_blank" rel="noopener noreferrer">worktree/src/lib.rs</a>）</strong>：<code>WorktreeManager::create</code> 解析基准 Commit 创建分离式 Git Checkout（材料化失败时自动回滚清理），再通过 <code>bind_thread</code> 与某条 Thread 绑定所有权。这样子代理既可以选择共享工作区做只读审查，也可以申请独立 Worktree 并行改代码、跑测试而不污染主工作树。</li>
+        </ul>
+        <h3 id="deepseek-superagent">3. DeepSeek Harness &amp; SuperAgent：事件驱动 Router-Worker 与 ACP 子代理</h3>
+        <ul>
+          <li><strong>Bundle 级扩展原型（<code>dsh-superagent-prototype</code>）</strong>：将事件源（GitHub Issues / PRs / 飞书消息）接入一层极薄的路由器：收到 Trigger 后对照授权准入矩阵（Admission Matrix）签发带有严格作用域与注意力预算的不可变 <strong>Mandate（委派书）</strong>，再由后台 Ticket Worker 在独立目录执行修改并发起 PR，把人类拉回「仅在需要审批或审查 PR 时介入」。</li>
+          <li><strong>双向 ACP 子代理（<a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/subagent/subagent-acp/src/index.ts#L80" target="_blank" rel="noopener noreferrer">subagent-acp</a>）</strong>：DSH 不但自己可以作为 ACP Server 服务编辑器，还可以反过来通过 <code>AcpProvider</code> 经由 <code>ctx.subprocess</code> 拉起并驱动另一个遵循 ACP 协议的异构子代理（例如在 DSH 内部调度 Codex 或其他 CLI Agent）。</li>
+        </ul>
+        <h3 id="pi-durable-and-chord">4. Pi：<code>pi-durable</code> 事务型运行时与 <code>chord</code> 分布式对象平面</h3>
+        <p>Pi 的核心 CLI 虽然刻意保持无状态/轻量，但在同仓库的 <a href="https://github.com/earendil-works/pi/blob/main/packages/durable/README.md#L263" target="_blank" rel="noopener noreferrer">packages/durable</a> 与 <a href="https://github.com/earendil-works/pi/blob/main/packages/chord/docs/design.md#L46" target="_blank" rel="noopener noreferrer">packages/chord</a> 中构建了极其严谨的工业级持久化与分布式底座：</p>
+        <ul>
+          <li><strong>提交意图先于执行（Intent-Before-Effect）</strong>：
+            <ul>
+              <li><code>Harness.open</code> 恢复调度器；每份新输入经 <code>admitSubmission</code>（带 <code>(conversationId, requestId)</code> 幂等去重）进入 <code>placed</code> 提交记录或 <code>pi.inbox</code>。</li>
+              <li><code>TaskScheduler</code> 管理状态流转 <code>pending → running → waiting | sleeping | completing | terminal</code>（<a href="https://github.com/earendil-works/pi/blob/main/packages/durable/src/harness/scheduler.ts#L478" target="_blank" rel="noopener noreferrer">scheduler.ts</a>）。关键原则在于：<code>TaskScheduler.#reserve</code> <strong>必须在调用阶段体之前先把意图持久化提交</strong>！进程崩溃重启时，可写重开扫描把中断的 <code>running</code> 退回 <code>pending</code> 并递增连续重启计数（默认上限 <strong>5 次</strong>防死循环崩溃）。</li>
+            </ul>
+          </li>
+          <li><strong>工具幂等性契约（<code>ToolTask</code>）与外部信号（<code>Signals</code>）</strong>：
+            <ul>
+              <li><code>ToolTask</code> 在执行前持久化最终参数与重放策略；崩溃恢复后，<strong>仅当持久化记录与当前已安装工具双方都明确声明为 <code>safe</code> 时才自动重放</strong>，对于 <code>unsafe</code> 的外部副作用绝不盲目重跑。</li>
+              <li><code>TaskState.sleeping</code> 支持持久化定时器与基于 Schema 的外部信号（<code>defineSignal</code> / <code>deliverSignal</code> 去重存储于任务 Memo 中）；<code>Writer</code> 将「存储原子提交（<code>Storage.commit</code>）」与「对观察者发布（<code>#publish</code>）」分离（仅对流式文本进度允许受控的 <code>CommitPersistence.deferred</code> 延迟落盘）。</li>
+            </ul>
+          </li>
+          <li><strong><code>chord</code> 跨进程对象与零停机重载</strong>：<code>chord</code>（v2 设计）把分布式系统（Browser/TUI Client ↔ Server ↔ Workers）建模为由 <code>(type, params, principalKey)</code> 唯一标识的持久化对象与文档/表，通过 <code>host.reload</code>  staging 新插件集、保留失败依赖旧代码并排空旧调用，直接支撑了 <code>p2</code>/<code>p3</code>/<code>p4</code> 多端协同应用。</li>
+        </ul>
+        <hr />
+        <h2 id="multi-agent-code-comparison">四、多 Agent 与持久化核心实现对照</h2>
+        <div class="code-tabs" data-tabs>
+  <div class="code-tab-list" role="tablist">
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi-durable">Pi (`scheduler.ts`:483-523)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (`agent/control/spawn.rs` &amp;amp; `worktree`)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude (`CHANGELOG.md` &amp;amp; `ch08-sub-agents.md`)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (`subagent-acp/src/index.ts`:80)</button>
+  </div>
+  <div class="code-tab-panel active" data-panel="pi-durable"><pre><code class="language-ts">// packages/durable/src/harness/scheduler.ts:483-522 (崩溃恢复扫描核心逻辑)
+await this.#session.commitWith(async (tx) =&gt; {
+  await this.#published();
+  const scans = [];
+  for (const status of LIVE_STATUSES) {
+    scans.push(await scanAll((cursor) =&gt; tx.scanTasks({ status }, SCAN_PAGE_SIZE, cursor)));
+  }
+  for (const records of scans) {
+    for (const record of records) {
+      this.#track(undefined, record);
+      this.#resumed.add(record.id);
+      if (this.#readOnly) continue;
+      this.#wakeGate(record);
+      if (record.abandonOnRestart === true) this.#abandoned.add(record.id);
+      // 关键恢复逻辑：将崩溃前处于 running 的任务退回 pending，并累加连续重启次数（上限 5 次）
+      if (record.state.status === &quot;running&quot;) {
+        const restarts = (record.restarts ?? 0) + 1;
+        tx.setTask({ ...pendingAgain(record, record.state), restarts } as AnyTaskRecord);
+      }
+    }
+  }
+}, context);</code></pre></div>
+  <div class="code-tab-panel" data-panel="codex" hidden><pre><code class="language-rust">// codex-rs/core/src/agent/control/spawn.rs:672 &amp; worktree/src/lib.rs:62
+// 1. AgentControl 通过 registry.rs 严格卡死并发子代理槽位 (slots) 与嵌套深度 (depth)
+// 2. 父子代理间使用 session/input_queue.rs 的邮箱投递异步结果
+// 3. WorktreeManager::create() 解析基准 Commit 创建独立 detached git checkout，
+//    材料化失败立即自动回滚清理，bind_thread() 绑定线程所有权——代码改动互不污染</code></pre></div>
+  <div class="code-tab-panel" data-panel="claude" hidden><pre><code class="language-ts">// Reconstruction: book/ch08-sub-agents.md &amp; Official CHANGELOG.md:3726, 5740
+// createSubagentContext() 为子代理创建独立的消息数组、readFileState、toolPool 与 AbortController：
+// - 子代理过程写入独立的 sidechain JSONL 转录文件，不污染主会话
+// - 官方支持 per-agent autoCompactWindow 与 omitClaudeMd（仍强制保留企业托管策略）
+// - fork 模式允许继承父提示词前缀，用更大起始上下文换取 KV-Cache 复用</code></pre></div>
+  <div class="code-tab-panel" data-panel="dsh" hidden><pre><code class="language-ts">// packages/subagent/subagent-acp/src/index.ts:80
+// AcpProvider 通过 ctx.subprocess 拉起外部遵循 ACP 协议的子 Agent 进程：
+// 一方面可以调度异构 Agent（如 Codex / 其他 CLI），另一方面配合 dsh-superagent
+// 的 Trigger -&gt; Admission Matrix -&gt; Mandate -&gt; Worktree Ticket 实现无人值守后台工单流</code></pre></div>
+</div>
+
+        <hr />
+        <h2 id="durability-tradeoffs">五、系统工程权衡与反模式警示</h2>
+        <aside class="callout callout-tradeoff">
+          <div class="callout-title">系统权衡：VM 快照（Snapshot）vs 确定性日志重放（Deterministic Journal Replay）</div>
+          <div class="callout-body">
+            <p>在持久化执行长时间运行的代码沙箱（如 <code>pi-codemode</code> 集成进 <code>pi-durable</code>）时，一种方案是序列化整个 QuickJS 堆内存做 Checkpoint；另一种则是 Pi 采用的<strong>日志重放方案</strong>：注入固定种子的伪随机数与虚拟时钟，每当沙箱发起嵌套工具调用时，先将返回结果写入 <code>CodemodeJournalDoc</code> 再喂给 VM；崩溃恢复时直接从脚本第 1 行重跑并按 <code>c&lt;id&gt;</code> 顺序秒回历史日志，直到追上断点。</p>
+            <p><strong>取舍结论</strong>：省去了极其脆弱的跨版本二进制 VM 内存序列化，换来确定性重放与极小持久化体积——前提是沙箱代码必须严格确定性，若脚本发生逻辑分叉则显式报错终止恢复。</p>
+          </div>
+        </aside>
+
+        <aside class="callout callout-antipattern">
+          <div class="callout-title">反模式警示：无深度限制的递归 Subagent 与盲目重放非幂等工具</div>
+          <div class="callout-body">
+            <p>1. <strong>Subagent 递归炸弹</strong>：如果子代理的可用工具池里依然保留 <code>Agent</code> 工具且没有设置深度/槽位硬配额（对比 Codex <code>registry.rs</code>），模型一旦卡在自我怀疑里就会疯狂派生孙代理烧光账单；<br/>
+    2. <strong>重放破坏性动作</strong>：崩溃恢复时如果没有区分「只读可安全重放（<code>safe</code>）」和「非幂等写入/外部 HTTP POST（<code>unsafe</code>）」，重启就会重复扣款、重复发消息或二次覆盖已被后续操作修改的文件。</p>
+          </div>
+        </aside>
+
+        <section class="learner-box" aria-label="学习者视角总结">
+  <div class="learner-box-header">
+    <h3 class="learner-box-title">学习者视角：重点掌握、直接复用与初期取舍</h3>
+  </div>
+  <div class="learner-grid">
+    <div class="learner-col learner-col--core">
+      <h4>必须吃透的核心不变量</h4>
+      <ul><li><strong>子代理的第一价值是隔离噪声</strong>：把翻阅 30 个文件、跑报错日志的过程留在子代理一次性上下文中，只返回结论摘要给主代理。</li><li><strong>意图提交（Intent Commit）与幂等标记（<code>replaySafe</code>）</strong>：任何崩溃恢复机制都不能自动重跑 <code>bash</code> 或 <code>write</code>，除非操作本身标记为安全幂等。</li></ul>
+    </div>
+    <div class="learner-col learner-col--reuse">
+      <h4>可直接搬进自建 Harness</h4>
+      <ul><li>在自建 Agent 中实现 Subagent 非常简单：只需要把你写好的 <code>MiniAgent</code> 封装成一个新的 <code>delegate_task</code> 工具（新开一份内存 <code>SessionTree</code>、禁用递归调用自身），最后返回子代理的最终文本即可！</li><li>如果你准备让多个任务并发改代码，先调用 <code>git worktree add</code> 分配独立目录。</li></ul>
+    </div>
+    <div class="learner-col learner-col--skip">
+      <h4>入门期可暂缓/跳过</h4>
+      <ul><li>单机本地 CLI 阶段 <strong>不必一上来就建设跨主机分布式对象运行时（如 <code>chord</code>）</strong>或复杂的定时/信号持久化调度器；用内存 Subagent + JSONL 断链修复即可先跑起来。</li></ul>
+    </div>
+  </div>
+</section>
+        <h3 id="checklist">本章要点 Checklist</h3>
+        <ul>
+          <li><strong>子代理的价值首先在于「丢掉中间垃圾」</strong>：用子代理处理高噪搜索与试错，仅向主代理返回结构化摘要。</li>
+          <li><strong>把对话线程与物理目录解耦</strong>：需要并行改代码时，必须像 Codex <code>WorktreeManager</code> 或 SuperAgent 那样为每个写 Worker 分配独立 Worktree。</li>
+          <li><strong>任何跨越数分钟以上的任务都应引入 Intent Commit</strong>：先落盘、再执行、按幂等标记决定崩溃后是自动重试还是人工介入。</li>
+        </ul>
+
+        <nav class="chapter-nav" aria-label="相邻章节">
+          <a href="./07-security-and-sandboxing.html" rel="prev">
+            <span class="chapter-nav-label">上一章</span>
+            <span class="chapter-nav-title">第 07 章：安全模型、沙箱隔离与权限边界</span>
+          </a>
+          <a href="./09-tui-telemetry-evals.html" rel="next">
+            <span class="chapter-nav-label">下一章</span>
+            <span class="chapter-nav-title">第 09 章：终端渲染、可观测性与评测闭环</span>
+          </a>
+        </nav>
+      </article>
+    </main>
+
+    <aside class="toc-panel">
+      <nav aria-labelledby="toc-heading">
+        <p class="toc-heading" id="toc-heading">本页目录</p>
+        <ul class="toc-list" id="toc-list">
+        <li class="toc-level-2"><a href="#isolation-and-durability">一、核心命题：多 Agent 的第一性原理不是「拟人化角色扮演」，而是「上下文隔离与崩溃安全」</a></li>
+        <li class="toc-level-2"><a href="#durable-workflow-evolution">二、设计思想演化：从临时对话循环到 Durable Workflow</a></li>
+        <li class="toc-level-2"><a href="#per-system-durable-flows">多 Agent 协作与持久化状态机（Mermaid）</a></li>
+        <li class="toc-level-2"><a href="#harness-multi-agent-architectures">三、四大系统多 Agent 与持久化源码解剖</a></li>
+        <li class="toc-level-3"><a href="#claude-code-subagents">1. Claude Code：上下文与状态隔离型子代理</a></li>
+        <li class="toc-level-3"><a href="#codex-agents-and-worktrees">2. OpenAI Codex：线程邮箱、AgentControl 与 WorktreeManager 解耦</a></li>
+        <li class="toc-level-3"><a href="#deepseek-superagent">3. DeepSeek Harness &amp;amp; SuperAgent：事件驱动 Router-Worker 与 ACP 子代理</a></li>
+        <li class="toc-level-3"><a href="#pi-durable-and-chord">4. Pi：pi-durable 事务型运行时与 chord 分布式对象平面</a></li>
+        <li class="toc-level-2"><a href="#multi-agent-code-comparison">四、多 Agent 与持久化核心实现对照</a></li>
+        <li class="toc-level-2"><a href="#durability-tradeoffs">五、系统工程权衡与反模式警示</a></li>
+        <li class="toc-level-3"><a href="#checklist">本章要点 Checklist</a></li>
+      </ul>
+      </nav>
+    </aside>
+  </div>
+</body>
+</html>

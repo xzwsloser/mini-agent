@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>第 10 章：生产级 Agent Harness 工程手册（选型、反模式与落地蓝图）</title>
+  <script src="../assets/mermaid.min.js"></script>
+  <script src="../assets/app.js"></script>
+  <link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">跳到正文</a>
+  <div class="reading-progress" aria-hidden="true"></div>
+  <header class="mobile-header">
+    <button class="sidebar-toggle" id="sidebar-toggle" type="button" aria-label="打开章节目录" aria-controls="sidebar" aria-expanded="false">☰</button>
+    <a class="mobile-title" href="../index.html">Agent Harness 架构深潜</a>
+    <div class="theme-mobile-slot"></div>
+  </header>
+
+  <div class="page-shell">
+    <div class="sidebar-backdrop" hidden aria-hidden="true"></div>
+    <aside class="sidebar" id="sidebar" aria-labelledby="sidebar-title">
+      <button class="sidebar-close" type="button" aria-label="关闭章节目录">×</button>
+      <header class="sidebar-brand">
+        <a class="brand-title" id="sidebar-title" href="../index.html">Agent Harness 架构深潜</a>
+        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code</span>
+      </header>
+      <div class="sidebar-tools">
+        <input id="sidebar-filter" type="search" placeholder="搜索章节" aria-label="搜索章节" aria-controls="chapter-list" autocomplete="off">
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="深色主题" aria-pressed="false" title="切换到深色主题">☀</button>
+      </div>
+      <nav aria-label="全书章节">
+                <ol id="chapter-list">
+          <li><a class="nav-link" href="../index.html"><span class="nav-number" aria-hidden="true">—</span><span>导读与全景</span></a></li>
+          <li><a class="nav-link" href="./01-philosophy-and-architecture.html"><span class="nav-number">01</span><span>设计哲学与总体架构</span></a></li>
+          <li><a class="nav-link" href="./02-agent-loop.html"><span class="nav-number">02</span><span>Agent Loop 与控制流状态机</span></a></li>
+          <li><a class="nav-link" href="./03-tools-and-execution.html"><span class="nav-number">03</span><span>工具系统、执行调度与 CodeMode</span></a></li>
+          <li><a class="nav-link" href="./04-context-memory-sessions.html"><span class="nav-number">04</span><span>上下文工程、记忆系统与树状会话</span></a></li>
+          <li><a class="nav-link" href="./05-skills-and-plugins.html"><span class="nav-number">05</span><span>Skills 渐进式披露与插件化架构</span></a></li>
+          <li><a class="nav-link" href="./06-protocols.html"><span class="nav-number">06</span><span>交互协议栈：LLM Wire、MCP、ACP 与 RPC</span></a></li>
+          <li><a class="nav-link" href="./07-security-and-sandboxing.html"><span class="nav-number">07</span><span>安全模型、沙箱隔离与权限边界</span></a></li>
+          <li><a class="nav-link" href="./08-multi-agent-and-durability.html"><span class="nav-number">08</span><span>多 Agent 协作、子代理与持久化执行</span></a></li>
+          <li><a class="nav-link" href="./09-tui-telemetry-evals.html"><span class="nav-number">09</span><span>终端渲染、可观测性与评测闭环</span></a></li>
+          <li><a class="nav-link active" href="./10-engineering-playbook.html" aria-current="page"><span class="nav-number">10</span><span>生产级 Agent Harness 工程手册</span></a></li>
+          <li><a class="nav-link" href="./11-build-your-own-coding-agent.html"><span class="nav-number">11</span><span>实战：从零搭建 Coding Agent</span></a></li>
+        </ol>
+        <p class="sidebar-empty" role="status" hidden>没有匹配的章节</p>
+      </nav>
+      <a class="sidebar-repo-link" href="https://github.com/xzwsloser/mini-agent" target="_blank" rel="noopener noreferrer">↗ GitHub 源码 &amp; mini-agent</a>
+    </aside>
+
+    <main class="content-wrap" id="main-content" tabindex="-1">
+      <article class="main-article">
+        <header class="article-header">
+          <p class="article-meta"><span class="chapter-badge">CHAPTER 10</span><span class="reading-meta">全书 11 章</span></p>
+          <h1>第 10 章：生产级 Agent Harness 工程手册（选型、反模式与落地蓝图）</h1>
+        </header>
+        <h2 id="architecture-selection-thesis">一、核心命题：架构选型不是「谁更高级」，而是「匹配你的信任边界、产品形态与迭代阶段」</h2>
+        <aside class="callout callout-insight">
+          <div class="callout-body">
+            <p><strong>结论先行</strong>：读完 Pi、OpenAI Codex、DeepSeek Harness 与 Claude Code 四套系统的源码后，我们最该警惕的冲动是「把四家的重型特性全抄一遍凑成一个缝合怪」。从零搭建一套生产级 Coding Agent Harness 时，<strong>过早引入跨进程 App-Server、动态可逆插件微内核或分布式状态机，往往会先把团队自己的工程复杂度压垮</strong>。真正的工程素养，在于看清每一层抽象解决什么问题、付出什么代价，然后沿着「极简可控核 → 前缀缓存与工具边界 → 物理隔离与观测 → 持久化与集群」的梯次精准演进。</p>
+          </div>
+        </aside>
+        <hr />
+        <h2 id="production-antipatterns">二、十大生产级反模式清单（Anti-Patterns Checklist）</h2>
+        <p>在总结四套真实代码库与一线工程博客踩过的坑后，以下 10 条反模式必须列为架构评审红线：</p>
+        <ol type="1">
+          <li><strong>反模式 1：动态增删前端工具数组或把时间戳放在 System Prompt 顶部</strong>
+            <ul>
+              <li><em>后果</em>：每轮或每次工具发现都击穿 KV-Cache 前缀，TTFT 与算力成本呈数量级恶化。</li>
+              <li><em>正解</em>：保持基础工具 Schema 静态排序；用 <code>declareToolChanges</code> / <code>ToolSearch</code> 延迟追加或 Logit Masking 约束可用工具，动态时间与状态放 User 消息尾段。</li>
+            </ul>
+          </li>
+          <li><strong>反模式 2：在进程中止/流错误后放任孤立 <code>tool_use</code> 留在历史中</strong>
+            <ul>
+              <li><em>后果</em>：下一轮请求直接被 Anthropic / OpenAI API 400 拒绝，整个长会话当场报废。</li>
+              <li><em>正解</em>：在循环错误路径与重建路径强制合成带错误说明的配对 <code>tool_result</code>（参考 Pi <code>agent-loop.ts</code>、Claude <code>yieldMissingToolResultBlocks</code>、DSH <code>ToolCallRecovery</code>）。</li>
+            </ul>
+          </li>
+          <li><strong>反模式 3：不设上限地把 <code>bash</code> / <code>grep</code> / MCP 返回全量塞入上下文</strong>
+            <ul>
+              <li><em>后果</em>：一次构建错误日志就能吃光上下文并触发 Context Rot，或者引发 OOM。</li>
+              <li><em>正解</em>：传输层卡死帧上限（如 Pi MCP <code>16 MiB</code>），模型边界执行双形态卸载（如 <code>2000 行 / 50 KiB</code> 截断 + 临时文件完整落盘供按需 <code>read</code>）。</li>
+            </ul>
+          </li>
+          <li><strong>反模式 4：用 <code>PreToolUse</code> 正则黑名单或弹窗确认充当安全防线</strong>
+            <ul>
+              <li><em>后果</em>：审批疲劳 + Shell 语法绕过 + 孙进程继承宿主权限，一旦遭遇 Prompt Injection 即全盘失守。</li>
+              <li><em>正解</em>：坚持授权轴（Approval）与强制轴（OS Sandbox：Seatbelt / bwrap+seccomp / Micro-VM）正交分离，并把 API Key 移至沙箱之外的宿主机代理。</li>
+            </ul>
+          </li>
+          <li><strong>反模式 5：沙箱范围覆盖不全或初始化失败时静默降级</strong>
+            <ul>
+              <li><em>后果</em>：以为开启了 Bash 沙箱就高枕无忧，却放任未受限的 <code>Write</code> 或未走 <code>sandbox.confine</code> 的 MCP stdio 子进程直接碰宿主机敏感文件。</li>
+              <li><em>正解</em>：明确审计所有执行出口（Shell、文件写入、CodeMode Worker、MCP 子进程），隔离失败必须 Fail-Closed 报错终止。</li>
+            </ul>
+          </li>
+          <li><strong>反模式 6：流式抢跑（Eager Tool Dispatch）却不处理部分响应失效与文件写锁</strong>
+            <ul>
+              <li><em>后果</em>：流截断（<code>length</code>）或并发批内读写同一文件导致脏写与不可逆副作用。</li>
+              <li><em>正解</em>：区分并发安全（Read/Grep）与独占屏障（Edit/Write/Bash），或像 Pi 一样在整条消息校验通过后再执行，并对同文件写入加队列锁。</li>
+            </ul>
+          </li>
+          <li><strong>反模式 7：压缩历史时直接覆盖/销毁原始会话日志</strong>
+            <ul>
+              <li><em>后果</em>：无法事后审计故障根因，也无法回到早先节点重新分叉试错。</li>
+              <li><em>正解</em>：采用 Append-Only JSONL 树（<code>id</code>/<code>parentId</code>）记录全量事实，把 Compaction 摘要与失败屏蔽（<code>ContextEditEntry</code>）建模为投影层叠加节点。</li>
+            </ul>
+          </li>
+          <li><strong>反模式 8：把几千行 SOP 全部常驻 System Prompt</strong>
+            <ul>
+              <li><em>后果</em>：高基线 Token 浪费与工具/指令相互干扰。</li>
+              <li><em>正解</em>：全面采用 <code>SKILL.md</code> 渐进式披露（常驻仅 30–50 Token/项元数据索引，触发后再读正文与脚本）。</li>
+            </ul>
+          </li>
+          <li><strong>反模式 9：在多 Agent 中用「角色扮演」共享同一个长上下文而不做 Worktree 隔离</strong>
+            <ul>
+              <li><em>后果</em>：成本成倍放大、噪声互相传染、并发写爆同一个代码目录。</li>
+              <li><em>正解</em>：子代理核心用于上下文隔离（只带摘要返回）；并发写代码必须配独立 Git Worktree；设置严格递归深度与槽位配额。</li>
+            </ul>
+          </li>
+          <li><strong>反模式 10：无 <code>stdout</code> 接管就写 JSON-RPC，无 <code>Faux Provider</code> 就靠真模型回归测试</strong>
+            <ul>
+              <li><em>后果</em>：第三方库一句 <code>console.log</code> 震碎 IDE RPC 通道；每次改代码都不敢验证循环状态机。</li>
+              <li><em>正解</em>：进程级接管 <code>stdout</code> 导向 <code>stderr</code>；用伪造流驱动状态机单测，用配对容器跑真实模型 Eval。</li>
+            </ul>
+          </li>
+        </ol>
+        <hr />
+        <h2 id="architecture-decision-tree">架构选型决策树（Mermaid）</h2>
+        <p>当你准备动手构建自己的 Agent Harness 时，沿着下面的决策树快速定位最匹配的起步架构：</p>
+        <div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">从需求到 Harness 架构原型的选型决策树</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart TD
+  Start([&quot;准备构建 Coding Agent Harness&quot;]) --&gt; Q1{&quot;运行形态是单机研发助手，还是多端/云端平台?&quot;}
+  Q1 -- &quot;单机 CLI / 个人实验&quot; --&gt; Q2{&quot;需要多强的安全隔离?&quot;}
+  Q2 -- &quot;普通信任仓库&quot; --&gt; PiStyle[&quot;Pi 极简原型: 4~6工具 + JSONL 树 + FauxProvider&quot;]
+  Q2 -- &quot;跑不可信仓库/自动化&quot; --&gt; PiVM[&quot;Pi 原型 + Docker / Gondolin Micro-VM + 代理层密钥&quot;]
+  Q1 -- &quot;桌面端 / IDE 插件 / 企业可控&quot; --&gt; CodexStyle[&quot;Codex 原型: JSON-RPC App-Server + 双轴 OS 沙箱 + Worktree&quot;]
+  Q1 -- &quot;多产品面同源衍生 (Web/ACP/SDK)&quot; --&gt; DSHStyle[&quot;DeepSeek 原型: 插件服务容器 + 可逆 Effect + Profile/Patch&quot;]
+  Q1 -- &quot;长程后台无人值守 (小时级)&quot; --&gt; DurableStyle[&quot;Pi Durable 原型: Intent Commit + Safe Replay + QuickJS CodeMode&quot;]
+  PiStyle --&gt; Next[&quot;立刻进入第 11 章: 亲手搭建 Mini-Agent!&quot;]
+  PiVM --&gt; Next</pre>
+  </div>
+</div>
+        <h2 id="architecture-decision-matrix">三、四大场景架构选型决策树</h2>
+        <p>面对不同的产品定位与团队资源，可直接对照以下决策矩阵选型起步骨架：</p>
+        <div class="table-wrap" role="region" aria-labelledby="architecture-decision-matrix" tabindex="0">
+          <table class="comparison-table" aria-labelledby="architecture-decision-matrix">
+            <thead>
+              <tr>
+                <th scope="col">目标产品形态</th>
+                <th scope="col">首选参考原型</th>
+                <th scope="col">核心架构组合建议</th>
+                <th scope="col">切忌过度设计</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row"><strong>轻量内部 CLI / 研发个人助手</strong></th>
+                <td><strong>Pi (<code>pi-core</code>)</strong></td>
+                <td>4 核心工具 + 树状 JSONL 会话 + <code>pi-ai</code> 多模型归一化 + TS 进程内扩展 + <code>SKILL.md</code></td>
+                <td>不必一上来就写 Cordis 热重载或独立 App-Server 进程</td>
+              </tr>
+              <tr>
+                <th scope="row"><strong>企业桌面端 / IDE 强安全产品</strong></th>
+                <td><strong>OpenAI Codex (<code>codex-rs</code>)</strong></td>
+                <td>Rust/强类型核心 + <code>App-Server</code> JSON-RPC 解耦客户端 + OS 原生双轴沙箱（Seatbelt/bwrap+seccomp） + <code>WorktreeManager</code></td>
+                <td>切勿只做纯应用层弹窗而无内核级进程沙箱</td>
+              </tr>
+              <tr>
+                <th scope="row"><strong>多端衍生平台（Web/ACP/SDK/Headless 共享内核）</strong></th>
+                <td><strong>DeepSeek Harness (<code>dsh</code>)</strong></td>
+                <td>插件化服务容器 + 可逆 Effect 生命周期 + 声明式 Profile/Patch 装配 + <code>ToolStep</code> 快照防篡权</td>
+                <td>必须配套 <code>--dump-config</code> 诊断与显式监听器顺序测试，防止隐式装配黑盒</td>
+              </tr>
+              <tr>
+                <th scope="row"><strong>长程后台异步任务 / 多租户云端 Agent</strong></th>
+                <td><strong>Pi (<code>pi-durable</code> + <code>codemode</code>)</strong></td>
+                <td><code>Intent Commit</code> 先于执行状态机 + <code>safe</code>/<code>unsafe</code> 幂等重放门禁 + 独立 Worker QuickJS/V8 CodeMode 沙箱</td>
+                <td>绝对不能用易失内存 <code>while</code> 循环跑数十分钟的任务，也不能让 CPU 脚本阻塞会话事件循环</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <hr />
+        <h2 id="durable-harness-roadmap">四、从 MVP 到生产级 Durable Harness 的四阶段演进路线</h2>
+        <h3 id="phase-1-minimum-loop">Phase 1：最小透明闭环（Week 1–2）</h3>
+        <ul>
+          <li>搭建分离「应用消息（<code>AgentMessage</code>）」与「模型消息（<code>Message</code>）」的循环骨架，接通统一流式事件模型（<code>start</code> / <code>delta</code> / <code>done</code> / <code>error</code>）；</li>
+          <li>先上 <strong>4～6 个正交工具</strong>（Read/Write/Edit/Bash + Grep/Glob），从第一天就加上<strong>行/字节截断 + 临时文件落盘</strong>；</li>
+          <li>会话直接采用 <strong>Append-Only JSONL</strong>（带 <code>id</code>/<code>parentId</code>），确保任何时候都能打开文件一眼看清到底发给了模型什么；</li>
+          <li>接入 <code>Faux Provider</code> 跑通断流、中止、缺 <code>tool_result</code> 修复的确定性单元测试。</li>
+        </ul>
+        <h3 id="phase-2-cache-and-capabilities">Phase 2：缓存经济性与能力扩展（Week 3–4）</h3>
+        <ul>
+          <li>锁定前部 System Prompt 与静态工具排序，接入四元 Token 遥测（必含 <code>cache-read</code> / <code>cache-write</code>），验证多轮对话前缀命中率；</li>
+          <li>引入 <strong><code>AGENTS.md</code> / <code>CLAUDE.md</code> 目录树加载</strong>与 <strong><code>SKILL.md</code> 渐进式披露</strong>；</li>
+          <li>加入进程级 <code>stdout</code> 防护（若提供 RPC/ACP）与 MCP 客户端（务必带名称 64 字符哈希、OAuth 刷新锁与 20 KiB 文本限流）。</li>
+        </ul>
+        <h3 id="phase-3-isolation-and-interfaces">Phase 3：物理安全与多面解耦（Month 2）</h3>
+        <ul>
+          <li>引入<strong>授权与隔离双轴</strong>：外置 micro-VM（如 Gondolin）或原生 OS Sandbox（Seatbelt / bwrap+seccomp），并将模型 API Key 移到宿主机代理；</li>
+          <li>优化批内工具调度为「<strong>邻接并发安全批次 + 写屏障</strong>」（参考 Claude Code），或为高扇出 API 接入 <strong>CodeMode / PTC 沙箱</strong>；</li>
+          <li>将交互层抽象为标准控制协议（RPC / ACP / App-Server），用同一会话核心同时服务 CLI、Web 与 CI Headless。</li>
+        </ul>
+        <h3 id="phase-4-subagents-and-durability">Phase 4：上下文隔离集群与持久化恢复（Month 3+）</h3>
+        <ul>
+          <li>为重度搜索任务增加<strong>上下文隔离子代理（Subagent Context）</strong>，为并行修改增加 <strong>Git Worktree 管理</strong>，并施加递归深度硬限制；</li>
+          <li>若进入长程后台/无人值守场景，升级到 <strong><code>Intent Commit + Checkpoint + Safe Replay</code> 持久化状态机</strong>（参考 <code>pi-durable</code>），并建立独立容器化的 <strong>Paired A/B Eval 评测流水线</strong> 护航每一次 Prompt 与 Harness 演进。</li>
+        </ul>
+        <hr />
+        <h2 id="closing">五、全书核心结语</h2>
+        <blockquote>
+          <p><strong>真正拉开 Agent 工程代差的，从来不是谁多写了几句巧妙的 Prompt 咒语，而是谁把「无状态概率模型」与「有状态确定性系统工程」之间的接缝打磨得滴水不漏。</strong><br />
+          Pi 的<strong>极简透明与树状投影</strong>、Codex 的<strong>双轴内核隔离与协议边界</strong>、DeepSeek Harness 的<strong>可逆插件微内核</strong>、以及 Claude Code 的<strong>精细控制面与上下文梯度缩减</strong>，共同构成了当今 Agent Harness 架构设计的四座灯塔。理解它们的取舍，你便拥有了亲手构建下一代生产级智能体系统的完整蓝图。</p>
+        </blockquote>
+
+        <section class="learner-box" aria-label="学习者视角总结">
+  <div class="learner-box-header">
+    <h3 class="learner-box-title">学习者视角：重点掌握、直接复用与初期取舍</h3>
+  </div>
+  <div class="learner-grid">
+    <div class="learner-col learner-col--core">
+      <h4>必须吃透的核心不变量</h4>
+      <ul><li><strong>先保 5 条底线再加花哨功能</strong>：(1) 稳定前缀，(2) 断链 <code>tool_result</code> 修复，(3) 输出截断落盘，(4) 路径/沙箱边界，(5) <code>FauxProvider</code> 单测。</li><li><strong>按阶段演化</strong>：不要在 Phase 1 就同时引入微内核热重载、分布式对象与复杂记忆检索。</li></ul>
+    </div>
+    <div class="learner-col learner-col--reuse">
+      <h4>可直接搬进自建 Harness</h4>
+      <ul><li>直接按本章的「四阶段演进路线」立项，并点击下一章进入 <strong>第 11 章手把手实战教程</strong>，对照可运行代码逐模块组装你的第一套 Harness。</li></ul>
+    </div>
+    <div class="learner-col learner-col--skip">
+      <h4>入门期可暂缓/跳过</h4>
+      <ul><li>在尚未写完 MVP 闭环和确定性单测之前，跳过一切跨进程 RPC、Vector DB 与多模型动态路由优化。</li></ul>
+    </div>
+  </div>
+</section>
+        <nav class="chapter-nav" aria-label="相邻章节">
+          <a href="./09-tui-telemetry-evals.html" rel="prev">
+            <span class="chapter-nav-label">上一章</span>
+            <span class="chapter-nav-title">第 09 章：终端渲染、可观测性与评测闭环</span>
+          </a>
+          <a href="./11-build-your-own-coding-agent.html" rel="next">
+            <span class="chapter-nav-label">下一章</span>
+            <span class="chapter-nav-title">第 11 章：实战教程——从零搭建简易 Coding Agent</span>
+          </a>
+        </nav>
+      </article>
+    </main>
+
+    <aside class="toc-panel">
+      <nav aria-labelledby="toc-heading">
+        <p class="toc-heading" id="toc-heading">本页目录</p>
+        <ul class="toc-list" id="toc-list">
+        <li class="toc-level-2"><a href="#architecture-selection-thesis">一、核心命题：架构选型不是「谁更高级」，而是「匹配你的信任边界、产品形态与迭代阶段」</a></li>
+        <li class="toc-level-2"><a href="#production-antipatterns">二、十大生产级反模式清单（Anti-Patterns Checklist）</a></li>
+        <li class="toc-level-2"><a href="#architecture-decision-tree">架构选型决策树（Mermaid）</a></li>
+        <li class="toc-level-2"><a href="#architecture-decision-matrix">三、四大场景架构选型决策树</a></li>
+        <li class="toc-level-2"><a href="#durable-harness-roadmap">四、从 MVP 到生产级 Durable Harness 的四阶段演进路线</a></li>
+        <li class="toc-level-3"><a href="#phase-1-minimum-loop">Phase 1：最小透明闭环（Week 1–2）</a></li>
+        <li class="toc-level-3"><a href="#phase-2-cache-and-capabilities">Phase 2：缓存经济性与能力扩展（Week 3–4）</a></li>
+        <li class="toc-level-3"><a href="#phase-3-isolation-and-interfaces">Phase 3：物理安全与多面解耦（Month 2）</a></li>
+        <li class="toc-level-3"><a href="#phase-4-subagents-and-durability">Phase 4：上下文隔离集群与持久化恢复（Month 3+）</a></li>
+        <li class="toc-level-2"><a href="#closing">五、全书核心结语</a></li>
+      </ul>
+      </nav>
+    </aside>
+  </div>
+</body>
+</html>

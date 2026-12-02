@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>第 05 章：Skills 渐进式披露与插件化架构 | Agent Harness 架构深潜</title>
+  <script src="../assets/mermaid.min.js"></script>
+  <script src="../assets/app.js"></script>
+  <link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">跳到正文</a>
+  <div class="reading-progress" aria-hidden="true"></div>
+  <header class="mobile-header">
+    <button class="sidebar-toggle" id="sidebar-toggle" type="button" aria-label="打开章节目录" aria-controls="sidebar" aria-expanded="false">☰</button>
+    <a class="mobile-title" href="../index.html">Agent Harness 架构深潜</a>
+    <div class="theme-mobile-slot"></div>
+  </header>
+
+  <div class="page-shell">
+    <div class="sidebar-backdrop" hidden aria-hidden="true"></div>
+    <aside class="sidebar" id="sidebar" aria-labelledby="sidebar-title">
+      <button class="sidebar-close" type="button" aria-label="关闭章节目录">×</button>
+      <header class="sidebar-brand">
+        <a class="brand-title" id="sidebar-title" href="../index.html">Agent Harness 架构深潜</a>
+        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code</span>
+      </header>
+      <div class="sidebar-tools">
+        <input id="sidebar-filter" type="search" placeholder="搜索章节" aria-label="搜索章节" aria-controls="chapter-list" autocomplete="off">
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="深色主题" aria-pressed="false" title="切换到深色主题">☀</button>
+      </div>
+      <nav aria-label="全书章节">
+                <ol id="chapter-list">
+          <li><a class="nav-link" href="../index.html"><span class="nav-number" aria-hidden="true">—</span><span>导读与全景</span></a></li>
+          <li><a class="nav-link" href="./01-philosophy-and-architecture.html"><span class="nav-number">01</span><span>设计哲学与总体架构</span></a></li>
+          <li><a class="nav-link" href="./02-agent-loop.html"><span class="nav-number">02</span><span>Agent Loop 与控制流状态机</span></a></li>
+          <li><a class="nav-link" href="./03-tools-and-execution.html"><span class="nav-number">03</span><span>工具系统、执行调度与 CodeMode</span></a></li>
+          <li><a class="nav-link" href="./04-context-memory-sessions.html"><span class="nav-number">04</span><span>上下文工程、记忆系统与树状会话</span></a></li>
+          <li><a class="nav-link active" href="./05-skills-and-plugins.html" aria-current="page"><span class="nav-number">05</span><span>Skills 渐进式披露与插件化架构</span></a></li>
+          <li><a class="nav-link" href="./06-protocols.html"><span class="nav-number">06</span><span>交互协议栈：LLM Wire、MCP、ACP 与 RPC</span></a></li>
+          <li><a class="nav-link" href="./07-security-and-sandboxing.html"><span class="nav-number">07</span><span>安全模型、沙箱隔离与权限边界</span></a></li>
+          <li><a class="nav-link" href="./08-multi-agent-and-durability.html"><span class="nav-number">08</span><span>多 Agent 协作、子代理与持久化执行</span></a></li>
+          <li><a class="nav-link" href="./09-tui-telemetry-evals.html"><span class="nav-number">09</span><span>终端渲染、可观测性与评测闭环</span></a></li>
+          <li><a class="nav-link" href="./10-engineering-playbook.html"><span class="nav-number">10</span><span>生产级 Agent Harness 工程手册</span></a></li>
+          <li><a class="nav-link" href="./11-build-your-own-coding-agent.html"><span class="nav-number">11</span><span>实战：从零搭建 Coding Agent</span></a></li>
+        </ol>
+        <p class="sidebar-empty" role="status" hidden>没有匹配的章节</p>
+      </nav>
+      <a class="sidebar-repo-link" href="https://github.com/xzwsloser/mini-agent" target="_blank" rel="noopener noreferrer">↗ GitHub 源码 &amp; mini-agent</a>
+    </aside>
+
+    <main class="content-wrap" id="main-content" tabindex="-1">
+      <article class="main-article">
+        <header class="article-header">
+          <p class="article-meta"><span class="chapter-badge">CHAPTER 05</span><span class="reading-meta">全书 11 章</span></p>
+          <h1>第 05 章：Skills 渐进式披露与插件化架构</h1>
+        </header>
+        <h2 id="skills-thesis">一、核心命题：如何让 Agent 拥有无限专长，却不把控制面撑爆？</h2>
+        <aside class="callout callout-insight">
+          <div class="callout-body">
+            <p><strong>结论先行</strong>：随着团队把代码规范、数据库迁移流程、部署SOP、领域 MCP 工具和自定义工作流不断塞进 Agent，所有 Harness 都会撞上同一个扩展悖论——<strong>能力越多，启动越慢、System Prompt 越臃肿、插件冲突越难排查</strong>。业界给出的标准解法由两根支柱组成：面向模型上下文的 <strong>Skills 渐进式披露（Progressive Disclosure）</strong>，以及面向代码运行时的 <strong>可组合扩展与可逆生命周期（Composable Extensions &amp; Reversible Effects）</strong>。</p>
+          </div>
+        </aside>
+        <figure class="diagram-figure">
+          <div class="diagram-frame">
+            <img src="../assets/images/05-progressive-disclosure-plugins.svg" alt="Skills 渐进式披露与三大插件生命周期架构对比" data-zoomable loading="lazy" />
+            <span class="diagram-zoom-hint">点击放大架构图</span>
+          </div>
+          <figcaption><strong>图 05 导读</strong>：上半部分展示四大系统高度趋同的三层 Skills 按需加载模型（扫描元数据目录 → 运行时按需读入完整指令 → 懒加载辅助脚本或隔离执行）；下半部分对比三条截然不同的插件架构演化线：Pi 的进程内 TS 工厂、DeepSeek Cordis 的时空可逆 Effect 微内核，以及 Claude Code 的声明式 Hooks + Typed Mods。</figcaption>
+        </figure>
+        <hr />
+        <h2 id="capability-loading">二、设计思想演化：从「全量系统提示词」到「两级能力装配」</h2>
+        <p>早期的 Agent 框架喜欢把所有领域的提示词和工具全量写死在启动配置中，结果往往是 Prompt 膨胀到上万 Token，90% 的内容在当前任务中根本用不到，反而严重干扰注意力。</p>
+        <p>后来以 <strong>Skills 规范（<code>SKILL.md</code>）</strong> 为代表的设计确立了「目录索引与正文分离」原则；而在代码扩展层，则出现了三个深度层级的演化：</p>
+        <ol type="1">
+          <li><strong>声明式 Hooks 拦截（Claude Code）</strong>：不暴露核心进程内存，通过 <code>PreToolUse</code> / <code>PostToolUse</code> / <code>Stop</code> 在标准输入输出 JSON 边界上做检查与输入重写；</li>
+          <li><strong>进程内轻量扩展工厂（Pi）</strong>：用一行导出函数 <code>(pi: ExtensionAPI) =&gt; void</code> 在同一进程内叠加工具、命令、渲染器与钩子，通过完整重载（<code>reload()</code>）更新状态；</li>
+          <li><strong>微内核可逆副作用组合（DeepSeek Harness / Cordis）</strong>：将整套 Harness 拆解为依赖注入的 Fiber 树，每一次注册与监听都是可逆 Effect，支持不停机热卸载与配置层叠（Bundles + Profiles + YAML Patches），真正做到无需 Fork 代码即可衍生任意产品形态。</li>
+        </ol>
+        <hr />
+        <h2 id="per-system-ext-flowcharts">四大系统技能披露与扩展生命周期（Mermaid）</h2>
+        <p>对比 Skills 渐进式加载路径以及四大框架如何管理扩展的加载、拦截与清理：</p>
+        <div class="code-tabs" data-tabs>
+  <div class="code-tab-list" role="tablist">
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="e-pi">Pi `jiti` 扩展与 Skills</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="e-dsh">DeepSeek Cordis 可逆插件</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="e-claude">Claude Hooks 与 `context: fork`</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="e-codex">Codex 静态不可变注册表</button>
+  </div>
+  <div class="code-tab-panel active" data-panel="e-pi"><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">Pi ResourceLoader + ExtensionRunner 生命周期</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart LR
+  Boot[&quot;DefaultResourceLoader.reload()&quot;] --&gt; Scan[&quot;解析 SKILL.md YAML frontmatter&quot;]
+  Scan --&gt; Catalog[&quot;&amp;lt;available_skills&amp;gt; 写入 System Prompt&quot;]
+  Boot --&gt; Jiti[&quot;jiti 加载 TS ExtensionFactory(pi)&quot;]
+  Jiti --&gt; Reg[&quot;注册工具 / 命令 / 钩子 -&gt; 覆盖内置表&quot;]
+  Reg --&gt; Run[&quot;tool_call (首个阻断胜出) / tool_result (链式)&quot;]
+  Catalog -- &quot;模型匹配任务&quot; --&gt; OnDemand[&quot;read 工具按需读入完整 SKILL.md&quot;]</pre>
+  </div>
+</div></div>
+  <div class="code-tab-panel" data-panel="e-dsh" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">DeepSeek Cordis Fiber.effect() 与 _unload 逆序回滚</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart TD
+  Cfg[&quot;Bundles + Profiles + cordis.patch.yml&quot;] --&gt; Graph[&quot;Cordis 解析 static inject 依赖图&quot;]
+  Graph --&gt; Ready{&quot;所需服务均已就绪?&quot;}
+  Ready -- &quot;No&quot; --&gt; Pending[&quot;Fiber 保持 Pending 等待&quot;]
+  Ready -- &quot;Yes&quot; --&gt; Active[&quot;执行 Fiber.effect() 收集清理器&quot;]
+  Active --&gt; HMR[&quot;配置热更新 / 插件卸载触发 _unload()&quot;]
+  HMR --&gt; WaitDep[&quot;1. 先等待全部下游依赖 Fiber 退出&quot;]
+  WaitDep --&gt; Reverse[&quot;2. disposables.reverse() 逆序清理副作用&quot;]</pre>
+  </div>
+</div></div>
+  <div class="code-tab-panel" data-panel="e-claude" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">Claude Code Hooks 拦截与子代理隔离执行 Skill</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart LR
+  User[&quot;用户输入 /skill:name&quot;] --&gt; PreUser[&quot;Hook: UserPromptSubmit&quot;]
+  PreUser --&gt; ForkCheck{&quot;SKILL.md 声明 context: fork?&quot;}
+  ForkCheck -- &quot;Yes&quot; --&gt; Sub[&quot;派生隔离 Subagent 上下文执行&quot;]
+  ForkCheck -- &quot;No&quot; --&gt; Main[&quot;正文展开注入主对话&quot;]
+  Main --&gt; ToolUse[&quot;模型发出工具调用&quot;]
+  ToolUse --&gt; PreTool[&quot;Hook: PreToolUse (可 exit 2 阻断或改写 updatedInput)&quot;]
+  PreTool --&gt; Rules[&quot;仍须通过底层 deny/ask 权限规则!&quot;]
+  Rules --&gt; Exec[&quot;执行工具 -&gt; Hook: PostToolUse&quot;]</pre>
+  </div>
+</div></div>
+  <div class="code-tab-panel" data-panel="e-codex" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">Codex ExtensionRegistryBuilder 与 HostSkillsService</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart LR
+  Roots[&quot;Repo / User / Admin / Bundled Skills&quot;] --&gt; HostSvc[&quot;HostSkillsService 聚合并应用预算&quot;]
+  HostSvc --&gt; ExtApi[&quot;ExtensionRegistryBuilder::build()&quot;]
+  ExtApi --&gt; Immutable[&quot;生成启动期不可变扩展注册表&quot;]
+  Immutable --&gt; Turn[&quot;Core Turn 运行时查询 Contributor (Prompt/Tool/Approval)&quot;]
+  Turn -- &quot;显式选中某 Skill&quot; --&gt; LoadBody[&quot;读取完整 Skill 指令注入当前请求&quot;]</pre>
+  </div>
+</div></div>
+</div>
+        <h2 id="source-analysis">三、四大系统 Skills 与扩展架构源码解剖</h2>
+        <h3 id="progressive-disclosure">1. Skills 渐进式披露的四大实现高度趋同</h3>
+        <ul>
+          <li><strong>Pi（<a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/skills.ts#L277" target="_blank" rel="noopener noreferrer">skills.ts</a>）</strong>：启动时 <code>loadSkillFromFile</code> 解析 <code>SKILL.md</code> 的 YAML Frontmatter，仅把转义后的 <code>&lt;available_skills&gt;</code>（<code>name</code>、<code>description</code>、<code>location</code>）写入系统提示词，并过滤 <code>disable-model-invocation</code> 技能。当模型判断任务匹配时自行用 <code>read</code> 读取完整文件；若用户显式输入 <code>/skill:name</code>，<code>_expandSkillCommand</code> 则直接展开正文包裹进 <code>&lt;skill ...&gt;</code> 标签提交。</li>
+          <li><strong>DeepSeek Harness（<a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/skill/tool-skill/src/index.ts#L84" target="_blank" rel="noopener noreferrer">tool-skill</a>）</strong>：做的更彻底也更注重事件顺序——<code>FileSystemSkillProvider</code> 解析前端元数据后，<code>tool-skill</code> 注册 <code>skill</code> 工具与两个 <code>agent/pre-step</code> 监听器（要求用户调用监听器包在目录发布监听器外层，确保先注入显式指令再刷新目录），且把技能目录作为一条带 <code>source kind: "skill-catalog"</code> 的持久化 <code>user/message</code> 记入 Session，使历史回放时依然知道模型当时看到过哪些技能！</li>
+          <li><strong>OpenAI Codex（<a href="https://github.com/openai/codex/blob/main/codex-rs/ext/skills/src/extension.rs#L307" target="_blank" rel="noopener noreferrer">ext/skills</a>）</strong>：通过 <code>HostSkillsService</code> 聚合仓库、用户、管理员、内置与外部提供方多路来源，<code>SkillsExtension::contribute</code> 在严格上下文预算内渲染技能目录，并在命中显式选择时读入完整提示词。</li>
+          <li><strong>Claude Code（Official Docs + <code>CHANGELOG.md</code>）</strong>：除标准 <code>SKILL.md</code> 渐进式加载外，官方更支持 <code>context: fork</code> 语法，让特定技能或斜杠命令直接在独立的子代理上下文中运行（仅预加载所需工具如 <code>allowed-tools</code>），避免技能执行过程污染主对话窗口。</li>
+        </ul>
+        <h3 id="pi-extension-factory">2. Pi：进程内 TS 扩展工厂与事件语义分化</h3>
+        <p>Pi 的扩展系统（<a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/extensions/types.ts#L1646" target="_blank" rel="noopener noreferrer">extensions/types.ts</a> &amp; <a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/extensions/runner.ts#L1202" target="_blank" rel="noopener noreferrer">runner.ts</a>）通过 <code>jiti</code> 直接加载 TypeScript 模块，无需用户手动预编译：</p>
+        <ul>
+          <li><strong>统一注入 API</strong>：<code>ExtensionAPI</code> 允许扩展同时注册新工具（<code>_refreshToolRegistry</code> 按名称覆盖或补充内置工具）、斜杠命令、快捷键、模型提供商、消息/记录自定义渲染器，以及完整生命周期钩子。</li>
+          <li><strong>钩子组合语义严格区分</strong>：
+            <ul>
+              <li><code>emitToolCall</code>：采取<strong>「首个拦截者胜出（first-blocker wins）」</strong>短路语义，任意扩展返回阻断即刻停止；</li>
+              <li><code>emitToolResult</code>：按注册顺序依次链式改写结果，并隔离报告单个扩展报错；</li>
+              <li><code>emitContext</code> vs <code>context_with_system</code>：前者先把纯对话消息克隆给普通扩展修改并自动保护前部 <code>SystemMessage</code> 不被意外破坏，后者才把完整上下文交给高级扩展处理。</li>
+          </ul></li>
+          <li><strong>包管理与依赖发现</strong>：<code>DefaultPackageManager</code> 支持从本地目录、npm 与 Git 拉取 Pi Package，并允许已运行扩展通过 <code>resources_discover</code> 动态贡献更多技能与主题路径。整个系统的生命周期更新通过 <code>AgentSession.reload()</code> 停用旧 Runner 后重建运行时完成。</li>
+        </ul>
+        <h3 id="deepseek-cordis">3. DeepSeek Harness：Cordis 时空组合、可逆 Effect 与声明式补丁栈</h3>
+        <p>DeepSeek Harness 将扩展能力推向了软件架构的极致（<code>vendor/cordis/</code> &amp; <code>packages/boot/app-boot/</code>）：</p>
+        <ul>
+          <li><p><strong>空间隔离 + 时间可逆（<a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/vendor/cordis/src/fiber.ts#L430" target="_blank" rel="noopener noreferrer">fiber.ts</a>）</strong>：</p>
+            <ul>
+              <li>空间上，<code>Context.isolate(name, label?)</code> 划定不同 Agent 的服务解析域（Realm），<code>ReflectService.provide()</code> 发布服务，配合 <code>packages/core/scope</code> 形成作用域链；</li>
+              <li>时间上，插件通过 <code>static inject</code> 声明依赖，缺失依赖时保持 pending；激活后通过 <code>Fiber.effect()</code> 与 <code>ctx.on()</code> 注册的监听器、工具、模型适配器、甚至 <code>AgentLoop</code> 本身都会被挂载为受管副作用。当配置热更新或插件卸载时，<code>Fiber._unload()</code> 会<strong>先等待全部下游依赖 Fiber 卸载完成，再按严格逆序运行每一个清理器</strong>，真正实现零泄漏热插拔！</li>
+          </ul></li>
+          <li><p><strong>声明式装配四层栈（Bundles → Profiles → Patches → Presets）</strong>： <code>boot()</code>（<a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/boot/app-boot/src/index.ts#L1270" target="_blank" rel="noopener noreferrer">app-boot/src/index.ts</a>）从空根配置出发，按确定性优先级依次叠加：</p>
+            <ol type="1">
+              <li>Profile 的 <code>package.json</code>（<code>dsh.profile.bundles</code>）声明的 Bundle 列表（如 <code>base</code> + <code>web-app</code> / <code>headless</code> / <code>acp-app</code> / <code>sdk-app</code>）；</li>
+              <li><code>$DSH_HOME/profiles/&lt;name&gt;/cordis.patch.yml</code>；</li>
+              <li>全局 <code>$DSH_HOME/cordis.patch.yml</code>；</li>
+              <li>命令行 <code>--patch</code> 覆写与遥测开关。</li>
+            </ol>
+            <p>通过按插件 <code>id</code> 定位改写 <code>config</code>（甚至支持 YAML 里的 <code>!!js</code> 表达式禁用或动态配置行），DSH 在<strong>完全不改动内核源码</strong>的情况下同时支撑 Web 应用、IDE ACP 后端、无头 CI 与极简 SDK 四大产品形态。</p></li>
+        </ul>
+        <h3 id="claude-hooks-and-mods">4. Claude Code：跨进程 Hooks、插件市场清单与 <code>mods</code> 中间件</h3>
+        <ul>
+          <li><strong>语言无关的进程外 Hooks</strong>：根据官方示例（<code>examples/hooks/bash_command_validator_example.py</code>）与文档，Claude Code 支持通过子进程 stdin/stdout JSON 协议挂载 <code>UserPromptSubmit</code>、<code>PreToolUse</code>、<code>PostToolUse</code>、<code>Stop</code> 等钩子（退出码 <code>2</code> 直接向模型或用户反馈阻断原因）。官方 <code>CHANGELOG.md</code> 特别强调：<code>PreToolUse</code> 返回的 <code>updatedInput</code> 会被重新送入 Schema 校验，且其放行决定<strong>仍受制于更底层的 deny/ask 权限规则</strong>（修正了社区早期的简化推测）。</li>
+          <li><strong>标准化打包清单与 Typed Mods</strong>：官方 <code>.claude-plugin/marketplace.json</code> 与 <code>plugins/README.md</code> 规范了插件的统一目录结构（<code>.claude-plugin/plugin.json</code>、<code>commands/</code>、<code>agents/</code>、<code>skills/</code>、<code>hooks/</code>、<code>.mcp.json</code>）；而仓库中公开的 <code>mods/types/claude-code.d.ts</code>（例如 <code>mods/telemetry/hooks/register.ts</code>）则揭示了更现代的类型化扩展面，提供 <code>engine.create</code>、<code>tool.call</code>、<code>tool.check</code>、<code>tool.judge</code>、<code>tool.run</code> 与 <code>session.compact</code> 等精细切面。</li>
+        </ul>
+        <hr />
+        <h2 id="extension-mechanisms">四、四大系统扩展机制对比</h2>
+        <div class="code-tabs" data-tabs>
+  <div class="code-tab-list" role="tablist">
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi">Pi (`skills.ts`:277 &amp; `runner.ts`)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (`cordis/src/fiber.ts`:446-470)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude (`bash_command_validator_example.py`:56-80)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (`ext/skills/src/extension.rs`:307)</button>
+  </div>
+  <div class="code-tab-panel active" data-panel="pi"><pre><code class="language-ts">// packages/coding-agent/src/core/skills.ts:277-325 (启动只解析 Frontmatter)
+function loadSkillFromFile(filePath: string, source: string) {
+  const rawContent = readFileSync(filePath, &quot;utf-8&quot;);
+  const { frontmatter } = parseFrontmatter&lt;SkillFrontmatter&gt;(rawContent);
+  const description = frontmatter.description;
+  const hasDescription = typeof description === &quot;string&quot; &amp;&amp; description.trim() !== &quot;&quot;;
+  if (basename(filePath) !== &quot;SKILL.md&quot; &amp;&amp; !hasDescription) return { skill: null, diagnostics };
+  // 仅保存 name、description、filePath、baseDir；正文 Markdown 不进内存也不进初始 Prompt
+  const name = (typeof frontmatter.name === &quot;string&quot; ? frontmatter.name : undefined) || basename(dirname(filePath));
+  return { skill: { name, description, filePath, baseDir: dirname(filePath), source }, diagnostics };
+}
+// extensions/runner.ts: emitToolCall 短路阻断；emitContext 保护前部 SystemMessage 不被篡改</code></pre></div>
+  <div class="code-tab-panel" data-panel="dsh" hidden><pre><code class="language-ts">// vendor/cordis/src/fiber.ts:446-470 (时空可逆副作用核心实现)
+effect(execute: () =&gt; Effect, label = &#x27;anonymous&#x27;): any {
+  this.assertActive()
+  if (this.state === FiberState.UNLOADING) throw new CordisError(&#x27;INACTIVE_EFFECT&#x27;)
+
+  const disposables: Disposable[] = []
+  let disposing = false
+  let disposalTask: void | Promise&lt;void&gt;
+  const dispose = () =&gt; {
+    if (disposing) return disposalTask
+    disposing = true
+    let task!: void | Promise&lt;void&gt;
+    // 关键不变量：严格按注册的逆序释放清理函数（后注册的依赖先拆除）
+    for (const disposable of disposables.splice(0).reverse()) {
+      task = task ? task.then(() =&gt; runDisposable(disposable)) : runDisposable(disposable)
+    }
+    return disposalTask = task
+  }
+  // ...收集 execute() 返回或 yield 的清理器并绑定到 fiber 卸载钩子
+}</code></pre></div>
+  <div class="code-tab-panel" data-panel="claude" hidden><pre><code class="language-python"># Official: refs/claude-code/examples/hooks/bash_command_validator_example.py:56-80
+def main():
+    input_data = json.load(sys.stdin)
+    if input_data.get(&quot;tool_name&quot;, &quot;&quot;) != &quot;Bash&quot;:
+        sys.exit(0)
+    command = input_data.get(&quot;tool_input&quot;, {}).get(&quot;command&quot;, &quot;&quot;)
+    issues = _validate_command(command)
+    if issues:
+        for message in issues:
+            print(f&quot;• {message}&quot;, file=sys.stderr)
+        # 退出码 2 阻断本次调用，并把 stderr 内容直接反馈给 Claude 自行纠正！
+        sys.exit(2)</code></pre></div>
+  <div class="code-tab-panel" data-panel="codex" hidden><pre><code class="language-rust">// codex-rs/ext/skills/src/extension.rs &amp; ext/extension-api/src/registry.rs
+// 1. SkillsExtension::contribute() 在上下文 Token 预算内渲染可用技能摘要目录
+// 2. 只有当模型或用户显式选中某个技能时，才将完整正文读入请求
+// 3. ExtensionRegistryBuilder::build() 在核心引擎启动时生成只读不可变注册表，
+//    用启动期确定性换取零运行时插件热重载复杂度</code></pre></div>
+</div>
+
+        <hr />
+        <h2 id="tradeoffs-and-antipatterns">五、系统工程权衡与反模式警示</h2>
+        <aside class="callout callout-tradeoff">
+          <div class="callout-title">系统权衡：Cordis 动态热可逆图 vs 启动期静态不可变装配</div>
+          <div class="callout-body">
+            <p>DeepSeek Harness 通过 Cordis 获得了惊人的组合灵活性——可以在不重启进程、不改核心代码的情况下热切换 LLM Adapter、Tool Registry 甚至整套 Agent Loop。但它付出的工程代价也同样清晰（在 <code>packages/boot/app-boot/src/profile.ts</code> 中肉眼可见）：<strong>当一个行为异常发生时，工程师必须同时追踪 Bundle 清单、Profile 局部状态、多层 YAML 补丁（含 <code>!!js</code>）、可选 Bundle 静默跳过诊断以及 <code>waterfall</code> 监听器的 <code>prepend</code> 注册顺序</strong>。相比之下，Pi 的全量 <code>reload()</code> 与 Codex 的不可变 <code>ExtensionRegistryBuilder</code> 虽然不够炫酷，但运行时因果链极其容易推理。</p>
+          </div>
+        </aside>
+
+        <aside class="callout callout-antipattern">
+          <div class="callout-title">反模式警示：忽略扩展生命周期清理与 Hook 异常默认放行（Fail-Open）</div>
+          <div class="callout-body">
+            <p>构建可扩展 Harness 时极易踩中两个隐蔽陷阱：第一，扩展在注册了定时器、子进程或临时监听器后却未绑定清理函数，在多轮会话切换或热重载后迅速泄露句柄；第二，安全守卫 Hook 自身抛出异常时，如果框架选择静默吞错放行（Fail-Open），攻击或误操作就会直接穿透防线（正如 Claude Code 官方 <code>mods</code> 文档特别警示 <code>tool.check</code> 失败时原判决仍生效，需要开发者显式兜底）。</p>
+          </div>
+        </aside>
+
+        <section class="learner-box" aria-label="学习者视角总结">
+  <div class="learner-box-header">
+    <h3 class="learner-box-title">学习者视角：重点掌握、直接复用与初期取舍</h3>
+  </div>
+  <div class="learner-grid">
+    <div class="learner-col learner-col--core">
+      <h4>必须吃透的核心不变量</h4>
+      <ul><li><strong>Skills 渐进式披露的三阶段性价比极高</strong>：启动只把 <code>&lt;available_skills&gt;</code>（名称+一句话描述+路径）放进 Prompt，模型要用时自己用 <code>read</code> 读全量指南，几十行代码就能省掉 90% 无效 Prompt 占用。</li><li><strong>Hook 异常必须 Fail-Closed</strong>：权限守卫或校验钩子一旦崩溃抛错，默认必须拒绝执行而非放行。</li></ul>
+    </div>
+    <div class="learner-col learner-col--reuse">
+      <h4>可直接搬进自建 Harness</h4>
+      <ul><li>直接采用 <strong>YAML Frontmatter + 目录名发现</strong> 的轻量 <code>SKILL.md</code> 解析器，零第三方 YAML 库也可轻松正则解析 <code>name</code> 和 <code>description</code>。</li><li>在工具执行前挂一个简单可组合的 <code>PreToolUse</code> 钩子接口（返回 <code>allow</code> 或 <code>block</code>）。</li></ul>
+    </div>
+    <div class="learner-col learner-col--skip">
+      <h4>入门期可暂缓/跳过</h4>
+      <ul><li>初期 <strong>不要做跨包 YAML Patch + <code>!!js</code> 表达式热重载体系</strong>；当扩展数量不多时，进程重启或单次会话重建即可解决。</li></ul>
+    </div>
+  </div>
+</section>
+        <h3 id="checklist">本章要点 Checklist</h3>
+        <ul>
+          <li><strong>Skills 永远遵循「索引常驻、正文按需、脚本外置」</strong>：把常驻成本压到每项几十 Token 以内。</li>
+          <li><strong>区分「扩展内部行为」与「保护系统边界」</strong>：高频率 UI/工具扩展适合进程内工厂（如 Pi），而跨语言团队定制与安全审计更适合进程外声明式 Hook 协议（如 Claude Hooks）。</li>
+          <li><strong>所有运行时扩展必须绑定 Dispose / Effect 所有权</strong>：确保会话销毁或重载时能确定性清理资源。</li>
+        </ul>
+
+        <nav class="chapter-nav" aria-label="相邻章节">
+          <a href="./04-context-memory-sessions.html" rel="prev">
+            <span class="chapter-nav-label">上一章</span>
+            <span class="chapter-nav-title">第 04 章：上下文工程、记忆系统与树状会话</span>
+          </a>
+          <a href="./06-protocols.html" rel="next">
+            <span class="chapter-nav-label">下一章</span>
+            <span class="chapter-nav-title">第 06 章：交互协议栈：LLM Wire、MCP、ACP 与 RPC</span>
+          </a>
+        </nav>
+      </article>
+    </main>
+
+    <aside class="toc-panel">
+      <nav aria-labelledby="toc-heading">
+        <p class="toc-heading" id="toc-heading">本页目录</p>
+        <ul class="toc-list" id="toc-list">
+        <li class="toc-level-2"><a href="#skills-thesis">一、核心命题：如何让 Agent 拥有无限专长，却不把控制面撑爆？</a></li>
+        <li class="toc-level-2"><a href="#capability-loading">二、设计思想演化：从「全量系统提示词」到「两级能力装配」</a></li>
+        <li class="toc-level-2"><a href="#per-system-ext-flowcharts">四大系统技能披露与扩展生命周期（Mermaid）</a></li>
+        <li class="toc-level-2"><a href="#source-analysis">三、四大系统 Skills 与扩展架构源码解剖</a></li>
+        <li class="toc-level-3"><a href="#progressive-disclosure">1. Skills 渐进式披露的四大实现高度趋同</a></li>
+        <li class="toc-level-3"><a href="#pi-extension-factory">2. Pi：进程内 TS 扩展工厂与事件语义分化</a></li>
+        <li class="toc-level-3"><a href="#deepseek-cordis">3. DeepSeek Harness：Cordis 时空组合、可逆 Effect 与声明式补丁栈</a></li>
+        <li class="toc-level-3"><a href="#claude-hooks-and-mods">4. Claude Code：跨进程 Hooks、插件市场清单与 mods 中间件</a></li>
+        <li class="toc-level-2"><a href="#extension-mechanisms">四、四大系统扩展机制对比</a></li>
+        <li class="toc-level-2"><a href="#tradeoffs-and-antipatterns">五、系统工程权衡与反模式警示</a></li>
+        <li class="toc-level-3"><a href="#checklist">本章要点 Checklist</a></li>
+      </ul>
+      </nav>
+    </aside>
+  </div>
+</body>
+</html>

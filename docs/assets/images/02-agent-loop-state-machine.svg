@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 810" width="100%" height="100%">
+<defs>
+  <marker id="arrow-dark" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#1E293B"/>
+  </marker>
+  <marker id="arrow-rose" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#BE123C"/>
+  </marker>
+  <marker id="arrow-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#0F766E"/>
+  </marker>
+  <marker id="arrow-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#B45309"/>
+  </marker>
+  <marker id="arrow-indigo" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#3730A3"/>
+  </marker>
+</defs>
+<rect width="1440" height="810" fill="#FAF9F6"/>
+<text x="720" y="46" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="27" font-weight="800" fill="#0F172A">Production Agent Loop: Queues, Streaming, Checkpoints &amp; Recovery</text>
+<text x="720" y="72" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="14" fill="#475569">Control-flow synthesis across Pi (agent-loop.ts), Codex (Submission/Event + RegularTask), DeepSeek (ReactLoopAgent), and Claude (query())</text>
+<rect x="50" y="175" width="255" height="310" rx="16" fill="#FFFBEB" stroke="#B45309" stroke-width="2.2"/>
+<rect x="219.1" y="186.0" width="71.9" height="23" rx="11.5" fill="#B45309" opacity="0.12"/>
+<text xml:space="preserve" x="255.0" y="201.5" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#B45309">Ingress</text>
+<text xml:space="preserve" x="68" y="204" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16.0" font-weight="700" fill="#B45309"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#B45309">1. Input Queues</tspan></text>
+<rect x="70" y="228" width="215" height="98" rx="12" fill="#FFFBEB" stroke="#B45309" stroke-width="2.1"/>
+<text xml:space="preserve" x="177.5" y="264.5" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15.5" font-weight="700" fill="#1E293B"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#1E293B">Steering Queue</tspan></text>
+<text xml:space="preserve" x="177.5" y="288.4" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.5" fill="#475569"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#475569">Mid-run turn injection</tspan></text>
+<text xml:space="preserve" x="177.5" y="305.4" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.5" fill="#475569"><tspan font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-weight="600" fill="#B45309">steering / start_or_steer</tspan></text>
+<rect x="70" y="355" width="215" height="98" rx="12" fill="#FFFBEB" stroke="#B45309" stroke-width="2.1"/>
+<text xml:space="preserve" x="177.5" y="390.4" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15.5" font-weight="700" fill="#1E293B"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#1E293B">Follow-Up Queue</tspan></text>
+<text xml:space="preserve" x="177.5" y="415.4" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" fill="#475569"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#475569">Post-idle queued prompts</tspan></text>
+<text xml:space="preserve" x="177.5" y="433.4" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" fill="#475569"><tspan font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-weight="600" fill="#B45309">followUp / InputQueue</tspan></text>
+<rect x="340" y="175" width="270" height="310" rx="16" fill="#FFFBEB" stroke="#B45309" stroke-width="2.2"/>
+<rect x="502.7" y="186.0" width="93.3" height="23" rx="11.5" fill="#B45309" opacity="0.12"/>
+<text xml:space="preserve" x="549.4" y="201.5" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#B45309">Projection</text>
+<text xml:space="preserve" x="358" y="204" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16.0" font-weight="700" fill="#B45309"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#B45309">2. Context</tspan></text>
+<rect x="360" y="228" width="230" height="125" rx="12" fill="#FFFBEB" stroke="#B45309" stroke-width="2.1"/>
+<text xml:space="preserve" x="475.0" y="270.4" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15.5" font-weight="700" fill="#1E293B"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#1E293B">Context Assembly</tspan></text>
+<text xml:space="preserve" x="475.0" y="293.4" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.5" fill="#475569"><tspan font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-weight="600" fill="#B45309">transformContext -&gt; convertToLlm</tspan></text>
+<text xml:space="preserve" x="475.0" y="309.4" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.5" fill="#475569"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#475569">Session projection &amp; prompt build</tspan></text>
+<text xml:space="preserve" x="475.0" y="325.4" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.5" fill="#475569"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#475569">Replayable </tspan><tspan font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-weight="600" fill="#B45309">SystemMessage</tspan></text>
+<rect x="368" y="378" width="214" height="34" rx="17.0" fill="#EEF2FF" stroke="#3730A3" stroke-width="1.6"/>
+<text x="475.0" y="399.0" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#3730A3">Stable Prefix + Tool Delta</text>
+<rect x="368" y="424" width="214" height="34" rx="17.0" fill="#FFFBEB" stroke="#B45309" stroke-width="1.6"/>
+<text x="475.0" y="445.0" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#B45309">declareToolChanges / cap</text>
+<rect x="675" y="125" width="260" height="82" rx="12" fill="#FFF1F2" stroke="#BE123C" stroke-width="2.1"/>
+<text xml:space="preserve" x="805.0" y="153.4" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15.5" font-weight="700" fill="#1E293B"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#1E293B">Overflow / Length Recovery</tspan></text>
+<text xml:space="preserve" x="805.0" y="177.4" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.5" fill="#475569"><tspan font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-weight="600" fill="#BE123C">isContextOverflow</tspan><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#475569"> -&gt; Auto-Compact</tspan></text>
+<text xml:space="preserve" x="805.0" y="194.4" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.5" fill="#475569"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#475569">Bounded retry / circuit breaker</tspan></text>
+<rect x="660" y="255" width="290" height="230" rx="16" fill="#EEF2FF" stroke="#3730A3" stroke-width="2.2"/>
+<rect x="849.8" y="266.0" width="86.2" height="23" rx="11.5" fill="#3730A3" opacity="0.12"/>
+<text xml:space="preserve" x="892.9" y="281.5" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#3730A3">Streaming</text>
+<text xml:space="preserve" x="678" y="284" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16.0" font-weight="700" fill="#3730A3"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#3730A3">3. Model Sampling</tspan></text>
+<rect x="680" y="305" width="250" height="150" rx="12" fill="#EEF2FF" stroke="#3730A3" stroke-width="2.1"/>
+<text xml:space="preserve" x="805.0" y="357.9" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15.5" font-weight="700" fill="#1E293B"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#1E293B">LLM Stream</tspan></text>
+<text xml:space="preserve" x="805.0" y="382.3" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.8" fill="#475569"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#475569">Responses WS / SSE / Messages</tspan></text>
+<text xml:space="preserve" x="805.0" y="399.6" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.8" fill="#475569"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#475569">Emit text, thinking &amp; tool deltas</tspan></text>
+<text xml:space="preserve" x="805.0" y="416.9" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.8" fill="#475569"><tspan font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-weight="600" fill="#3730A3">AssistantMessageEventStream</tspan></text>
+<polygon points="1050,328 1122,380 1050,432 978,380" fill="#EEF2FF" stroke="#3730A3" stroke-width="2.3"/>
+<text x="1050" y="376.0" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#1E293B">Has Tool</text>
+<text x="1050" y="394.0" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#1E293B">Calls?</text>
+<rect x="1168" y="215" width="228" height="118" rx="12" fill="#F0FDFA" stroke="#0F766E" stroke-width="2.1"/>
+<text xml:space="preserve" x="1282.0" y="252.1" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15.5" font-weight="700" fill="#1E293B"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#1E293B">4. Tool Execution</tspan></text>
+<text xml:space="preserve" x="1282.0" y="276.3" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.7" fill="#475569"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#475569">Validate -&gt; Approval / Hook</tspan></text>
+<text xml:space="preserve" x="1282.0" y="293.5" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.7" fill="#475569"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#475569">Concurrent Read / Serial Write</tspan></text>
+<text xml:space="preserve" x="1282.0" y="310.8" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.7" fill="#475569"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#475569">Execute -&gt; Output Guard</tspan></text>
+<polygon points="1050,475 1128,525 1050,575 972,525" fill="#FFFBEB" stroke="#B45309" stroke-width="2.3"/>
+<text x="1050" y="521.0" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#1E293B">Follow-Up</text>
+<text x="1050" y="539.0" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#1E293B">Pending?</text>
+<rect x="1185" y="485" width="210" height="80" rx="12" fill="#EEF2FF" stroke="#3730A3" stroke-width="2.1"/>
+<text xml:space="preserve" x="1290.0" y="511.4" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15.5" font-weight="700" fill="#1E293B"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#1E293B">Terminal Stop</tspan></text>
+<text xml:space="preserve" x="1290.0" y="536.4" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" fill="#475569"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#475569">Emit </tspan><tspan font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-weight="600" fill="#3730A3">agent_end</tspan><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#475569"> / </tspan><tspan font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-weight="600" fill="#3730A3">settled</tspan></text>
+<text xml:space="preserve" x="1290.0" y="554.4" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" fill="#475569"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#475569">Persist final answer entry</tspan></text>
+<rect x="50" y="595" width="1345" height="130" rx="16" fill="#F1F5F9" stroke="#334155" stroke-width="2.2" stroke-dasharray="8 6"/>
+<rect x="1216.4" y="606.0" width="164.6" height="23" rx="11.5" fill="#334155" opacity="0.12"/>
+<text xml:space="preserve" x="1298.7" y="621.5" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#334155">pi-durable / Rollout</text>
+<text xml:space="preserve" x="68" y="624" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16.0" font-weight="700" fill="#334155"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#334155">5. Durable Checkpoint, Cancellation &amp; Crash Recovery Boundary</tspan></text>
+<rect x="78" y="642" width="295" height="66" rx="12" fill="#FFFBEB" stroke="#B45309" stroke-width="2.1"/>
+<text xml:space="preserve" x="225.5" y="671.9" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15.5" font-weight="700" fill="#1E293B"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#1E293B">Commit Intent Before Exec</tspan></text>
+<text xml:space="preserve" x="225.5" y="695.0" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.6" fill="#475569"><tspan font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-weight="600" fill="#B45309">TaskScheduler.#reserve</tspan><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#475569"> / </tspan><tspan font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-weight="600" fill="#B45309">Session.commit</tspan></text>
+<rect x="406" y="642" width="295" height="66" rx="12" fill="#FFF1F2" stroke="#BE123C" stroke-width="2.1"/>
+<text xml:space="preserve" x="553.5" y="671.3" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15.5" font-weight="700" fill="#1E293B"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#1E293B">Cooperative Abort &amp; Teardown</tspan></text>
+<text xml:space="preserve" x="553.5" y="695.6" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.8" fill="#475569"><tspan font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-weight="600" fill="#BE123C">AbortSignal</tspan><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#475569"> / </tspan><tspan font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-weight="600" fill="#BE123C">turn_interrupt</tspan><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#475569"> + grace</tspan></text>
+<rect x="734" y="642" width="295" height="66" rx="12" fill="#FFF1F2" stroke="#BE123C" stroke-width="2.1"/>
+<text xml:space="preserve" x="881.5" y="670.9" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15.5" font-weight="700" fill="#1E293B"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#1E293B">Missing ToolResult Repair</tspan></text>
+<text xml:space="preserve" x="881.5" y="695.9" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" fill="#475569"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#475569">Synthesize aborted </tspan><tspan font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-weight="600" fill="#BE123C">tool_result</tspan><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#475569"> pairs</tspan></text>
+<rect x="1062" y="642" width="305" height="66" rx="12" fill="#EEF2FF" stroke="#3730A3" stroke-width="2.1"/>
+<text xml:space="preserve" x="1214.5" y="670.9" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15.5" font-weight="700" fill="#1E293B"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#1E293B">Crash Resume from Checkpoint</tspan></text>
+<text xml:space="preserve" x="1214.5" y="695.9" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" fill="#475569"><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#475569">Replay </tspan><tspan font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-weight="600" fill="#3730A3">GenerationCheckpoint</tspan><tspan font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#475569"> / Rollout</tspan></text>
+<path d="M 305,277 L 360,277" fill="none" stroke="#1E293B" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow-dark)"/>
+<path d="M 305,404 L 328,404 L 328,308 L 360,308" fill="none" stroke="#1E293B" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow-dark)"/>
+<path d="M 610,380 L 680,380" fill="none" stroke="#1E293B" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow-dark)"/>
+<rect x="615.6" y="368.0" width="58.9" height="24" rx="11" fill="#FAF9F6" stroke="#1E293B" stroke-width="1.2" opacity="0.97"/>
+<text x="645.0" y="384.0" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#1E293B">Prompt</text>
+<path d="M 805,255 L 805,207" fill="none" stroke="#BE123C" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow-rose)"/>
+<rect x="749.6" y="219.0" width="110.7" height="24" rx="11" fill="#FAF9F6" stroke="#BE123C" stroke-width="1.2" opacity="0.97"/>
+<text x="805.0" y="235.0" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#BE123C">413 / Overflow</text>
+<path d="M 675,166 L 475,166 L 475,228" fill="none" stroke="#BE123C" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow-rose)"/>
+<rect x="548.8" y="154.0" width="52.4" height="24" rx="11" fill="#FAF9F6" stroke="#BE123C" stroke-width="1.2" opacity="0.97"/>
+<text x="575.0" y="170.0" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#BE123C">Retry</text>
+<path d="M 930,380 L 978,380" fill="none" stroke="#1E293B" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow-dark)"/>
+<path d="M 1050,328 L 1050,274 L 1168,274" fill="none" stroke="#0F766E" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow-teal)"/>
+<rect x="1076.0" y="262.0" width="44.0" height="24" rx="11" fill="#FAF9F6" stroke="#0F766E" stroke-width="1.2" opacity="0.97"/>
+<text x="1098.0" y="278.0" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#0F766E">YES</text>
+<path d="M 1282,215 L 1282,106 L 177,106 L 177,175" fill="none" stroke="#0F766E" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow-teal)"/>
+<rect x="596.9" y="94.0" width="266.2" height="24" rx="11" fill="#FAF9F6" stroke="#0F766E" stroke-width="1.2" opacity="0.97"/>
+<text x="730.0" y="110.0" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#0F766E">ToolResult + Poll Steering (Next Turn)</text>
+<path d="M 1050,432 L 1050,475" fill="none" stroke="#1E293B" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow-dark)"/>
+<rect x="1028.0" y="441.0" width="44.0" height="24" rx="11" fill="#FAF9F6" stroke="#1E293B" stroke-width="1.2" opacity="0.97"/>
+<text x="1050.0" y="457.0" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#1E293B">NO</text>
+<path d="M 1128,525 L 1185,525" fill="none" stroke="#1E293B" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow-dark)"/>
+<rect x="1134.5" y="513.0" width="44.0" height="24" rx="11" fill="#FAF9F6" stroke="#1E293B" stroke-width="1.2" opacity="0.97"/>
+<text x="1156.5" y="529.0" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#1E293B">NO</text>
+<path d="M 972,525 L 475,525 L 475,485" fill="none" stroke="#B45309" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow-amber)"/>
+<rect x="647.0" y="513.0" width="156.1" height="24" rx="11" fill="#FAF9F6" stroke="#B45309" stroke-width="1.2" opacity="0.97"/>
+<text x="725.0" y="529.0" text-anchor="middle" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#B45309">YES (Drain Follow-Up)</text>
+<path d="M 805,595 L 805,485" fill="none" stroke="#3730A3" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 5" marker-end="url(#arrow-indigo)"/>
+<path d="M 1282,595 L 1282,578 L 1412,578 L 1412,274 L 1396,274" fill="none" stroke="#B45309" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 5" marker-end="url(#arrow-amber)"/>
+<line x1="60" y1="752" x2="1380" y2="752" stroke="#E2E8F0" stroke-width="1.5"/>
+<rect x="165" y="766" width="18" height="14" rx="4" fill="#EEF2FF" stroke="#3730A3" stroke-width="2"/>
+<text x="191" y="778" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13.5" font-weight="600" fill="#334155">Core Harness / Control Plane</text>
+<rect x="455" y="766" width="18" height="14" rx="4" fill="#F0FDFA" stroke="#0F766E" stroke-width="2"/>
+<text x="481" y="778" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13.5" font-weight="600" fill="#334155">Tools / Execution / Sandbox</text>
+<rect x="745" y="766" width="18" height="14" rx="4" fill="#FFFBEB" stroke="#B45309" stroke-width="2"/>
+<text x="771" y="778" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13.5" font-weight="600" fill="#334155">Context / Memory / Queues</text>
+<rect x="1035" y="766" width="18" height="14" rx="4" fill="#FFF1F2" stroke="#BE123C" stroke-width="2"/>
+<text x="1061" y="778" font-family="'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13.5" font-weight="600" fill="#334155">Security / Guardrails / Policy</text>
+</svg>

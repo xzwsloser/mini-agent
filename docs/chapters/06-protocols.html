@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>第 06 章：交互协议栈——LLM Wire、MCP、ACP 与 RPC | Agent Harness 架构深潜</title>
+  <script src="../assets/mermaid.min.js"></script>
+  <script src="../assets/app.js"></script>
+  <link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">跳到正文</a>
+  <div class="reading-progress" aria-hidden="true"></div>
+  <header class="mobile-header">
+    <button class="sidebar-toggle" id="sidebar-toggle" type="button" aria-label="打开章节目录" aria-controls="sidebar" aria-expanded="false">☰</button>
+    <a class="mobile-title" href="../index.html">Agent Harness 架构深潜</a>
+    <div class="theme-mobile-slot"></div>
+  </header>
+
+  <div class="page-shell">
+    <div class="sidebar-backdrop" hidden aria-hidden="true"></div>
+    <aside class="sidebar" id="sidebar" aria-labelledby="sidebar-title">
+      <button class="sidebar-close" type="button" aria-label="关闭章节目录">×</button>
+      <header class="sidebar-brand">
+        <a class="brand-title" id="sidebar-title" href="../index.html">Agent Harness 架构深潜</a>
+        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code</span>
+      </header>
+      <div class="sidebar-tools">
+        <input id="sidebar-filter" type="search" placeholder="搜索章节" aria-label="搜索章节" aria-controls="chapter-list" autocomplete="off">
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="深色主题" aria-pressed="false" title="切换到深色主题">☀</button>
+      </div>
+      <nav aria-label="全书章节">
+                <ol id="chapter-list">
+          <li><a class="nav-link" href="../index.html"><span class="nav-number" aria-hidden="true">—</span><span>导读与全景</span></a></li>
+          <li><a class="nav-link" href="./01-philosophy-and-architecture.html"><span class="nav-number">01</span><span>设计哲学与总体架构</span></a></li>
+          <li><a class="nav-link" href="./02-agent-loop.html"><span class="nav-number">02</span><span>Agent Loop 与控制流状态机</span></a></li>
+          <li><a class="nav-link" href="./03-tools-and-execution.html"><span class="nav-number">03</span><span>工具系统、执行调度与 CodeMode</span></a></li>
+          <li><a class="nav-link" href="./04-context-memory-sessions.html"><span class="nav-number">04</span><span>上下文工程、记忆系统与树状会话</span></a></li>
+          <li><a class="nav-link" href="./05-skills-and-plugins.html"><span class="nav-number">05</span><span>Skills 渐进式披露与插件化架构</span></a></li>
+          <li><a class="nav-link active" href="./06-protocols.html" aria-current="page"><span class="nav-number">06</span><span>交互协议栈：LLM Wire、MCP、ACP 与 RPC</span></a></li>
+          <li><a class="nav-link" href="./07-security-and-sandboxing.html"><span class="nav-number">07</span><span>安全模型、沙箱隔离与权限边界</span></a></li>
+          <li><a class="nav-link" href="./08-multi-agent-and-durability.html"><span class="nav-number">08</span><span>多 Agent 协作、子代理与持久化执行</span></a></li>
+          <li><a class="nav-link" href="./09-tui-telemetry-evals.html"><span class="nav-number">09</span><span>终端渲染、可观测性与评测闭环</span></a></li>
+          <li><a class="nav-link" href="./10-engineering-playbook.html"><span class="nav-number">10</span><span>生产级 Agent Harness 工程手册</span></a></li>
+          <li><a class="nav-link" href="./11-build-your-own-coding-agent.html"><span class="nav-number">11</span><span>实战：从零搭建 Coding Agent</span></a></li>
+        </ol>
+        <p class="sidebar-empty" role="status" hidden>没有匹配的章节</p>
+      </nav>
+      <a class="sidebar-repo-link" href="https://github.com/xzwsloser/mini-agent" target="_blank" rel="noopener noreferrer">↗ GitHub 源码 &amp; mini-agent</a>
+    </aside>
+
+    <main class="content-wrap" id="main-content" tabindex="-1">
+      <article class="main-article">
+        <header class="article-header">
+          <p class="article-meta"><span class="chapter-badge">CHAPTER 06</span><span class="reading-meta">全书 11 章</span></p>
+          <h1>第 06 章：交互协议栈——LLM Wire、MCP、ACP 与 RPC</h1>
+        </header>
+        <h2 id="protocol-thesis">一、核心命题：三层协议解耦，决定了一个 Agent 是「一次性玩具」还是「可扩展平台」</h2>
+        <aside class="callout callout-insight">
+          <div class="callout-body">
+            <p><strong>结论先行</strong>：如果把一个 Agent 的业务逻辑直接焊死在 OpenAI SDK 的数据结构、标准输入输出的 <code>readline</code> 循环以及硬编码的本地工具函数上，一旦你想换模型（比如在 Anthropic 与 Gemini 之间无缝切换推理链）、接入外部 IDE（如 Zed / VS Code / Web 前端）或挂载第三方数据源，整个系统就会被迫推倒重来。成熟的 Coding Agent 架构都在围绕<strong>三层正交协议边界</strong>做解耦：</p>
+            <ol type="1">
+              <li><strong>下行协议（Downstream：Harness ↔ LLM Providers）</strong>：屏蔽各家 Wire 格式与思考链（Reasoning/Thinking）差异；</li>
+              <li><strong>横向协议（Lateral：Harness ↔ Tools/Data via MCP）</strong>：统一外部工具发现、认证（OAuth）、流式传输与大小限流；</li>
+              <li><strong>上行协议（Upstream：Client/IDE/UI ↔ Harness）</strong>：通过 RPC / App-Server / ACP 让同一个内核驱动终端、桌面、Web 与 CI。</li>
+            </ol>
+          </div>
+        </aside>
+        <figure class="diagram-figure">
+          <div class="diagram-frame">
+            <img src="../assets/images/06-three-layer-protocol-stack.svg" alt="三层交互协议栈架构图" data-zoomable loading="lazy" />
+            <span class="diagram-zoom-hint">点击放大架构图</span>
+          </div>
+          <figcaption><strong>图 06 导读</strong>：位于中心的 Harness Core 只维护规范化的内部会话状态；向上通过 Pi RPC / Codex App-Server / ACP 向外暴露控制面与增量事件流；向右通过 MCP 客户端栈安全连接外部工具；向下通过 <code>pi-ai</code> 级别的转换边界把标准记录翻译为四大主流 LLM Wire 协议。</figcaption>
+        </figure>
+        <hr />
+        <h2 id="protocol-evolution">二、设计思想演化：从「百家 SDK 大杂烩」到「协议最小公倍数」</h2>
+        <ul>
+          <li><strong>下行归一化的洞察（Pi）</strong>：Mario Zechner 在构建 <code>pi-ai</code> 时发现，市面上看似有上百个模型提供商，但真正需要维护的底层 <strong>Wire 协议家族（Wire Protocols）</strong> 实际上高度收敛——主要是 <strong>OpenAI Completions</strong>、<strong>OpenAI Responses</strong>、<strong>Anthropic Messages</strong> 和 <strong>Google Generative AI / Vertex</strong>（加上 Bedrock Converse 等少数变体）。与其依赖臃肿的第三方兼容库，不如直接面向这几个原生 Wire 协议编写薄而精准的流式适配器。</li>
+          <li><strong>上行与横向的分工（ACP + MCP）</strong>：业界曾经长期混淆 MCP 与 IDE 控制协议。直到 <strong>ACP（Agent Client Protocol）</strong>（由 Zed、JetBrains 等推动，类似 AI Agent 领域的 LSP）确立后，生态才彻底厘清：<strong>MCP 管「工具与数据箱」（Agent → Server），ACP / App-Server 管「方向盘与仪表盘」（IDE/App → Agent）</strong>。</li>
+        </ul>
+        <hr />
+        <h2 id="per-system-protocol-flows">三层交互协议关键时序与状态流（Mermaid）</h2>
+        <p>下行跨模型迁移、横向 MCP OAuth 刷新防重入、以及上行 RPC/App-Server/ACP 控制面时序图如下：</p>
+        <div class="code-tabs" data-tabs>
+  <div class="code-tab-list" role="tablist">
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="p-ai">Pi `transformMessages` &amp;amp; MCP</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="p-codex">Codex App-Server 时序</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="p-dsh">DeepSeek ACP 交互流</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="p-claude">Claude MCP 与策略控制</button>
+  </div>
+  <div class="code-tab-panel active" data-panel="p-ai"><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">跨模型思考链转换 + MCP OAuth 旋转刷新锁</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">sequenceDiagram
+  participant H as Pi Session History
+  participant T as transformMessages()
+  participant M as New Provider API
+  H-&gt;&gt;T: 发送含 Claude thinking 签名消息
+  alt 目标 (provider, api, modelId) 完全同源
+    T-&gt;&gt;M: 原样保留加密/脱敏 thinking 块与签名
+  else 跨模型切换 (如 Claude -&gt; GPT/Gemini)
+    T-&gt;&gt;T: 剥离私有思考签名 + 映射 tool_call_id
+    T-&gt;&gt;M: 仅保留可见文本回复 + 补齐断链 tool_result
+  end
+  Note over T,M: MCP OAuth: withRefreshLock() 保证并发请求只刷新一次旋转令牌</pre>
+  </div>
+</div></div>
+  <div class="code-tab-panel" data-panel="p-codex" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">Codex Client &lt;-&gt; App-Server Thread/Turn/Item 交互协议</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">sequenceDiagram
+  participant IDE as IDE / TUI / Desktop
+  participant App as codex-rs/app-server
+  participant Core as codex-rs/core
+  IDE-&gt;&gt;App: ClientRequest: thread/start or resume
+  IDE-&gt;&gt;App: ClientRequest: turn/start (prompt)
+  App-&gt;&gt;Core: SubmissionOp (bounded 512)
+  Core--&gt;&gt;App: EventMsg: turn/started, item/started, deltas
+  App--&gt;&gt;IDE: ServerNotification (增量 UI 更新)
+  Core--&gt;&gt;App: 请求人工批准命令
+  App--&gt;&gt;IDE: ServerRequest: approval/request
+  IDE--&gt;&gt;App: ReviewDecision (Allow / Deny)
+  Core--&gt;&gt;App: EventMsg: turn/completed</pre>
+  </div>
+</div></div>
+  <div class="code-tab-panel" data-panel="p-dsh" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">DeepSeek ACP Server + 会话级 MCP 挂载</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">sequenceDiagram
+  participant Ed as Code Editor (Zed/JetBrains)
+  participant ACP as dsh-acp-app (AcpSession)
+  participant Core as Cordis Agent &amp; Scope
+  Ed-&gt;&gt;ACP: initialize / session/new (携带 MCP servers)
+  ACP-&gt;&gt;Core: mountAcpMcpServers() 挂入 Agent Scope
+  Ed-&gt;&gt;ACP: session/prompt
+  ACP-&gt;&gt;Core: agent.followup()
+  Core--&gt;&gt;ACP: session/event 增量
+  ACP--&gt;&gt;Ed: session/update (文本/工具进度)
+  Core--&gt;&gt;ACP: ApprovalService.request()
+  ACP--&gt;&gt;Ed: session/request_permission (一次性选项)
+  Ed--&gt;&gt;ACP: 用户批准 -&gt; 继续执行</pre>
+  </div>
+</div></div>
+  <div class="code-tab-panel" data-panel="p-claude" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">Claude Code MCP 发现、注解信任与企业策略拦截</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart LR
+  Cfg[&quot;项目 .mcp.json / 托管 managed-mcp.json&quot;] --&gt; Pol{&quot;allowManagedMcpServersOnly?&quot;}
+  Pol -- &quot;Yes &amp; 空配置&quot; --&gt; BlockAll[&quot;全局禁用未托管 MCP&quot;]
+  Pol -- &quot;允许&quot; --&gt; Conn[&quot;MCPConnectionManager + 去重签名&quot;]
+  Conn --&gt; List[&quot;tools/list -&gt; normalizeNameForMCP()&quot;]
+  List --&gt; Hint[&quot;映射 readOnlyHint -&gt; 调度并发元数据&quot;]
+  Hint --&gt; Mods[&quot;每次调用过 tool.call -&gt; tool.check -&gt; tool.run&quot;]</pre>
+  </div>
+</div></div>
+</div>
+        <h2 id="source-analysis">三、四大系统三层协议源码解剖</h2>
+        <h3 id="downstream-llm-wire">1. 下行协议与跨模型思考链回放（<code>pi-ai</code>）</h3>
+        <p>在多模型切换与思考链（Extended Thinking / Reasoning）普及后，最大的技术难点在于：<strong>如果用户在第 5 轮把模型从 Claude 切换成 GPT 或 Gemini，第 1～4 轮里带密码学签名的思考块怎么办？</strong></p>
+        <p>Pi 在 <a href="https://github.com/earendil-works/pi/blob/main/packages/ai/src/api/transform-messages.ts" target="_blank" rel="noopener noreferrer">packages/ai/src/api/transform-messages.ts</a> 中给出了教科书级的答案：</p>
+        <ul>
+          <li><strong>同源判定与跨模型降级</strong>：<code>transformMessages</code> 以三元组 <code>(provider, api, model ID)</code> 判断同源匹配。仅当三元组完全一致时，才原样保留带签名或脱敏的 <code>thinking</code> 块；一旦发生跨模型切换，它自动剥离私有签名与思考块、保留可见文本回复，同时改写不兼容的 <code>tool_call_id</code> 映射并补齐未响应工具的合成错误结果。</li>
+          <li><strong>四家 Wire 适配器的精准重建</strong>：
+            <ul>
+              <li>Anthropic：重建带签名或 <code>redacted</code> 思考块，并在消息与工具上显式插入 <code>cache_control</code>（<a href="https://github.com/earendil-works/pi/blob/main/packages/ai/src/api/anthropic-messages.ts#L1504" target="_blank" rel="noopener noreferrer">anthropic-messages.ts</a>）；</li>
+              <li>OpenAI Responses：将 <code>ResponseReasoningItem</code> 序列化存入 <code>thinkingSignature</code> 供同源回放（<a href="https://github.com/earendil-works/pi/blob/main/packages/ai/src/api/openai-responses-shared.ts#L370" target="_blank" rel="noopener noreferrer">openai-responses-shared.ts</a>）；</li>
+              <li>Google GenAI：<code>retainThoughtSignature</code> 把不透明签名精确附着回原始文本或函数调用 Part（<a href="https://github.com/earendil-works/pi/blob/main/packages/ai/src/api/google-shared.ts#L170" target="_blank" rel="noopener noreferrer">google-shared.ts</a>）；</li>
+              <li>Completions：<code>encodeThinkingSignature</code> / <code>decodeThinkingSignature</code> 统一编码 reasoning 字段。</li>
+          </ul></li>
+          <li><strong>统一事件模型</strong>：无论底层是 SSE、WebSocket 还是 JSON chunk，<code>AssistantMessageEventStream</code> 对上层一律吐出 <code>start</code> → <code>text_*</code> / <code>thinking_*</code> / <code>toolcall_*</code> → <code>done</code> / <code>error</code>，并用 <code>ToolCallArgumentsStream</code> 提供增量对象快照与最终严格解析。</li>
+        </ul>
+        <h3 id="lateral-mcp">2. 横向协议：MCP 客户端栈的工程硬骨头（<code>pi-mcp</code> · Codex · DSH · Claude）</h3>
+        <p>接入 MCP 绝不是连上一个进程调 <code>tools/list</code> 就完事了，生产级客户端（以 <a href="https://github.com/earendil-works/pi/blob/main/packages/mcp/src/client.ts#L267" target="_blank" rel="noopener noreferrer">packages/mcp/src</a> 为代表）必须解决四大工程难题：</p>
+        <ol type="1">
+          <li><strong>传输与断线续传</strong>：支持 <code>StdioTransport</code>、<code>PipeTransport</code> 与 <code>StreamableHttpTransport</code>。HTTP 传输遇到 SSE 流中断时，利用 <code>GET</code> + <code>Last-Event-ID</code> 恢复流，同时用 <code>initializeOrDiscover</code> 支持有状态握手与 <code>2026-07-28</code> 无状态协商回退。</li>
+          <li><strong>OAuth 旋转令牌并发锁</strong>：<a href="https://github.com/earendil-works/pi/blob/main/packages/mcp/src/oauth/auth-provider.ts#L45" target="_blank" rel="noopener noreferrer">oauth/auth-provider.ts</a> 的 <code>createMcpAuthProvider</code> 在进程内共享单次刷新，并使用 <code>withRefreshLock</code> 保护轮换 Refresh Token 的读写，防止并发工具调用同时刷新导致凭证吊销；识别 <code>insufficient_scope</code> 后触发重新授权而非死循环刷新。</li>
+          <li><strong>工具名清洗与哈希防碰撞</strong>：<a href="https://github.com/earendil-works/pi/blob/main/packages/mcp/src/naming.ts#L16" target="_blank" rel="noopener noreferrer">naming.ts</a> 中的 <code>createMcpToolName</code> 将名称统一规范为 <code>mcp__&lt;server&gt;__&lt;tool&gt;</code>；一旦超过 <strong>64 字符</strong>（部分 LLM API 的函数名硬上限）或清洗后与现有工具碰撞（例如 <code>a-b</code> 与 <code>a_b</code>），立即追加原始 <code>(server, tool)</code> 拼接后的 <strong>8 位 SHA-256 十六进制哈希</strong>。</li>
+          <li><strong>双层负载限流</strong>：<code>DEFAULT_MAX_MESSAGE_BYTES</code> 在传输层卡死 <strong>16 MiB</strong> 单帧上限防止 OOM；<code>limitMcpContent</code>（<a href="https://github.com/earendil-works/pi/blob/main/packages/mcp/src/output-limit.ts#L24" target="_blank" rel="noopener noreferrer">output-limit.ts</a>）在入模型前把合并文本按 UTF-8 边界截断为首尾 <strong>20 KiB</strong> 并附带完整落盘路径。</li>
+        </ol>
+        <h3 id="upstream-control">3. 上行控制协议：Pi RPC vs Codex App-Server vs DeepSeek ACP</h3>
+        <div class="table-wrap" role="region" aria-labelledby="upstream-control" tabindex="0">
+          <table class="comparison-table" aria-labelledby="upstream-control">
+            <thead>
+              <tr>
+                <th scope="col">维度</th>
+                <th scope="col">Pi RPC (<code>rpc-mode.ts</code>)</th>
+                <th scope="col">Codex App-Server (<code>app-server</code>)</th>
+                <th scope="col">DeepSeek Harness ACP (<code>acp-app</code>)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row"><strong>传输载体</strong></th>
+                <td><code>stdin</code> / <code>stdout</code> 换行符分隔 JSONL（配合 <code>output-guard.ts</code> 保护 stdout）</td>
+                <td>统一抽象 <code>AppServerTransport</code>：stdio、Unix socket、WebSocket、进程内直连 <code>in_process::start</code></td>
+                <td>默认换行分隔 stdio，通过 <code>createAcpAgentApp()</code> 与其他端（Web/SDK）共享同一底层 Session</td>
+              </tr>
+              <tr>
+                <th scope="row"><strong>核心领域模型</strong></th>
+                <td>命令响应（Command ID 关联）+ <code>AgentSessionEvent</code> 流 + <code>agent_settled</code></td>
+                <td>强类型三层模型：<strong><code>Thread</code> → <code>Turn</code> → <code>ThreadItem</code></strong>；提供 <code>ThreadHistoryBuilder</code> 与 Schema 导出</td>
+                <td>标准 ACP 生命周期：<code>initialize</code>、<code>session/new/list/resume</code>、<code>session/update</code> 增量通知</td>
+              </tr>
+              <tr>
+                <th scope="row"><strong>人机交互桥接</strong></th>
+                <td><strong>扩展 UI 子协议</strong>：<code>createDialogPromise</code> 发送 <code>extension_ui_request</code>，挂起等待带超时/默认值的 <code>extension_ui_response</code></td>
+                <td><strong>双向审批请求</strong>：App-Server 挂起 Turn 等待客户端返回 <code>ReviewDecision</code></td>
+                <td><strong>权限桥接</strong>：审批监听器转发为标准 <code>session/request_permission</code>；还支持客户端下发 <code>mountAcpMcpServers()</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <hr />
+        <h2 id="protocol-snippets">四、协议片段与数据流对照</h2>
+        <div class="code-tabs" data-tabs>
+  <div class="code-tab-list" role="tablist">
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi-ai">Pi (`transform-messages.ts` &amp;amp; `naming.ts`)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (`app-server/message_processor.rs` &amp;amp; `in_process.rs`)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (`acp/src/index.ts` &amp;amp; `session.ts`)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude (`managed-mcp-hipaa.json` &amp;amp; `ch15-mcp.md`)</button>
+  </div>
+  <div class="code-tab-panel active" data-panel="pi-ai"><pre><code class="language-ts">// packages/ai/src/api/transform-messages.ts:31 (Anthropic 错误结果图片拆分)
+export function splitErrorToolResultImages(msg: ToolResultMessage): SplitErrorToolResult | undefined {
+  if (!msg.isError) return undefined;
+  const images = msg.content.filter((block): block is ImageContent =&gt; block.type === &quot;image&quot;);
+  if (images.length === 0) return undefined;
+  return {
+    content: replaceImagesWithPlaceholder(msg.content, &quot;(image attached after the tool results)&quot;),
+    caption: `Images from the error result of tool call ${msg.toolCallId} (${msg.toolName}):`,
+    images,
+  };
+}
+// packages/mcp/src/naming.ts:16 &amp; output-limit.ts:24
+// createMcpToolName(): 规范化为 mcp__&lt;server&gt;__&lt;tool&gt;，若超过 64 字符或发生清洗后冲突，
+// 自动拼接原始 (server, tool) 的 8 位 SHA-256 十六进制摘要；文本输出限制在 20 KiB。</code></pre></div>
+  <div class="code-tab-panel" data-panel="codex" hidden><pre><code class="language-rust">// codex-rs/app-server-protocol/src/protocol/v2/thread_data.rs:205
+// Thread -&gt; Turn -&gt; ThreadItem 三层领域模型：
+// - Thread 携带会话 ID、树状 fork/parent 血缘与状态元数据
+// - Turn 携带执行 ID、状态、错误与 TurnItemsView 完整度声明
+// - ThreadItem 包装具体负载 (User/Agent Message, Reasoning, CommandExecution)
+// app-server/src/in_process.rs:440 让本地 TUI 可零序列化开销直连同一套协议处理器</code></pre></div>
+  <div class="code-tab-panel" data-panel="dsh" hidden><pre><code class="language-ts">// packages/acp/acp/src/index.ts:374 &amp; session.ts:223
+// 1. createAcpAgentApp() 绑定换行分隔 stdio 流，注册 initialize / session new,list,resume,prompt,cancel
+// 2. AcpSession 持有底层 Agent 句柄，把已提交 Session 事件翻译为标准 ACP session/update
+// 3. 审批监听器将局部工具审批桥接为 ACP session/request_permission，实现编辑器原生 Diff 确认
+// 4. mountAcpMcpServers() 允许编辑宿主在建立会话时动态向当前 Agent Scope 注入项目 MCP 服务</code></pre></div>
+  <div class="code-tab-panel" data-panel="claude" hidden><pre><code class="language-json">// Official: refs/claude-code/examples/settings/managed-mcp-hipaa.json
+// 企业强合规环境下直接下发空 MCP 白名单与托管策略锁定：
+{
+  &quot;mcpServers&quot;: {}
+}
+// 配合 settings-hipaa.json 中的 &quot;allowManagedMcpServersOnly&quot;: true，
+// 彻底阻断开发者本地 .mcp.json 挂载未审计的第三方 MCP Server</code></pre></div>
+</div>
+
+        <hr />
+        <h2 id="tradeoffs-and-antipatterns">五、系统工程权衡与反模式警示</h2>
+        <aside class="callout callout-insight">
+          <div class="callout-title">核心洞察：跨模型恢复不仅是「换个 URL」，而是状态格式迁移</div>
+          <div class="callout-body">
+            <p>很多开发团队以为支持多模型只要把 Base URL 和 API Key 配成动态的即可。但只要启用了原生推理模型（Anthropic Extended Thinking、OpenAI Reasoning Items、Gemini Thought Signatures），历史消息中就会混入<strong>带密码学绑定或提供商私有格式的状态块</strong>。没有像 <code>pi-ai</code> 的 <code>transformMessages()</code> 那样在请求边界做「同源保留、异源剥离、断链修复」，跨模型热切换必然报 400。</p>
+          </div>
+        </aside>
+
+        <aside class="callout callout-antipattern">
+          <div class="callout-title">反模式警示：在 JSON-RPC stdout 通道上随意 <code>console.log</code></div>
+          <div class="callout-body">
+            <p>无论 Pi RPC、Codex App-Server 还是 DeepSeek ACP，只要采用 <code>stdio</code> 作为 JSON-RPC 线缆，任何第三方依赖库或扩展里的一句 <code>console.log("debug")</code> 都会立刻破坏行帧解析导致整个 IDE 连接崩溃。Pi 专门通过 <code>output-guard.ts</code> 的 <code>takeOverStdout()</code> 在进程级接管非法的 <code>process.stdout.write</code> 并重定向至 <code>stderr</code>——这是所有 stdio 协议服务端必备的基础设施。</p>
+          </div>
+        </aside>
+
+        <section class="learner-box" aria-label="学习者视角总结">
+  <div class="learner-box-header">
+    <h3 class="learner-box-title">学习者视角：重点掌握、直接复用与初期取舍</h3>
+  </div>
+  <div class="learner-grid">
+    <div class="learner-col learner-col--core">
+      <h4>必须吃透的核心不变量</h4>
+      <ul><li><strong>Wire 协议只收敛在 4 个家族</strong>：OpenAI Completions、OpenAI Responses、Anthropic Messages、Google GenAI。自建 Harness 时绝不要把业务数据结构绑定到某个 SDK 的返回对象。</li><li><strong>区分 ACP（App↔Agent）与 MCP（Agent↔Tool）</strong>：需要接入 IDE 编辑器用 ACP/RPC，需要连外部工具用 MCP。</li></ul>
+    </div>
+    <div class="learner-col learner-col--reuse">
+      <h4>可直接搬进自建 Harness</h4>
+      <ul><li>只要开 <code>--json</code> / stdio RPC 模式，立刻在启动第一行接管 <code>process.stdout.write</code> 导流至 <code>stderr</code>（参考 Pi <code>output-guard.ts</code>）。</li><li>接入外部 MCP 时一定加「工具名 64 字符 + Hash 防碰撞」与「20 KiB 文本截断」。</li></ul>
+    </div>
+    <div class="learner-col learner-col--skip">
+      <h4>入门期可暂缓/跳过</h4>
+      <ul><li>单模型/单客户端 MVP 阶段，用简单的 <code>OpenAICompatibleProvider</code> + 本地命令行 REPL / <code>--json</code> 行事件即可，等要接 IDE 或多模型切换时再补 <code>transformMessages()</code> 与 ACP。</li></ul>
+    </div>
+  </div>
+</section>
+        <h3 id="checklist">本章要点 Checklist</h3>
+        <ul>
+          <li><strong>让协议服务于多种表面</strong>：像 Codex App-Server 和 Pi <code>AgentSession</code> 那样，保证 CLI TUI、Headless JSON、IDE ACP/RPC 跑在完全一致的状态机之上。</li>
+          <li><strong>对 MCP 实施防御性接入</strong>：名称 64 字符截断加哈希、OAuth 刷新并发锁、16 MiB 线缆保护与 20 KiB 文本截断缺一不可。</li>
+          <li><strong>接管 stdio 杂散输出</strong>：用显式 <code>writeRawStdout</code> 写协议帧，其余一切写入全部导向 <code>stderr</code>。</li>
+        </ul>
+
+        <nav class="chapter-nav" aria-label="相邻章节">
+          <a href="./05-skills-and-plugins.html" rel="prev">
+            <span class="chapter-nav-label">上一章</span>
+            <span class="chapter-nav-title">第 05 章：Skills 渐进式披露与插件化架构</span>
+          </a>
+          <a href="./07-security-and-sandboxing.html" rel="next">
+            <span class="chapter-nav-label">下一章</span>
+            <span class="chapter-nav-title">第 07 章：安全模型、沙箱隔离与权限边界</span>
+          </a>
+        </nav>
+      </article>
+    </main>
+
+    <aside class="toc-panel">
+      <nav aria-labelledby="toc-heading">
+        <p class="toc-heading" id="toc-heading">本页目录</p>
+        <ul class="toc-list" id="toc-list">
+        <li class="toc-level-2"><a href="#protocol-thesis">一、核心命题：三层协议解耦，决定了一个 Agent 是「一次性玩具」还是「可扩展平台」</a></li>
+        <li class="toc-level-2"><a href="#protocol-evolution">二、设计思想演化：从「百家 SDK 大杂烩」到「协议最小公倍数」</a></li>
+        <li class="toc-level-2"><a href="#per-system-protocol-flows">三层交互协议关键时序与状态流（Mermaid）</a></li>
+        <li class="toc-level-2"><a href="#source-analysis">三、四大系统三层协议源码解剖</a></li>
+        <li class="toc-level-3"><a href="#downstream-llm-wire">1. 下行协议与跨模型思考链回放（pi-ai）</a></li>
+        <li class="toc-level-3"><a href="#lateral-mcp">2. 横向协议：MCP 客户端栈的工程硬骨头（pi-mcp · Codex · DSH · Claude）</a></li>
+        <li class="toc-level-3"><a href="#upstream-control">3. 上行控制协议：Pi RPC vs Codex App-Server vs DeepSeek ACP</a></li>
+        <li class="toc-level-2"><a href="#protocol-snippets">四、协议片段与数据流对照</a></li>
+        <li class="toc-level-2"><a href="#tradeoffs-and-antipatterns">五、系统工程权衡与反模式警示</a></li>
+        <li class="toc-level-3"><a href="#checklist">本章要点 Checklist</a></li>
+      </ul>
+      </nav>
+    </aside>
+  </div>
+</body>
+</html>

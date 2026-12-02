@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>第 02 章：Agent Loop 与控制流状态机</title>
+  <script src="../assets/mermaid.min.js"></script>
+  <script src="../assets/app.js"></script>
+  <link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">跳到正文</a>
+  <div class="reading-progress" aria-hidden="true"></div>
+  <header class="mobile-header">
+    <button class="sidebar-toggle" id="sidebar-toggle" type="button" aria-label="打开章节目录" aria-controls="sidebar" aria-expanded="false">☰</button>
+    <a class="mobile-title" href="../index.html">Agent Harness 架构深潜</a>
+    <div class="theme-mobile-slot"></div>
+  </header>
+
+  <div class="page-shell">
+    <div class="sidebar-backdrop" hidden aria-hidden="true"></div>
+    <aside class="sidebar" id="sidebar" aria-labelledby="sidebar-title">
+      <button class="sidebar-close" type="button" aria-label="关闭章节目录">×</button>
+      <header class="sidebar-brand">
+        <a class="brand-title" id="sidebar-title" href="../index.html">Agent Harness 架构深潜</a>
+        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code</span>
+      </header>
+      <div class="sidebar-tools">
+        <input id="sidebar-filter" type="search" placeholder="搜索章节" aria-label="搜索章节" aria-controls="chapter-list" autocomplete="off">
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="深色主题" aria-pressed="false" title="切换到深色主题">☀</button>
+      </div>
+      <nav aria-label="全书章节">
+                <ol id="chapter-list">
+          <li><a class="nav-link" href="../index.html"><span class="nav-number" aria-hidden="true">—</span><span>导读与全景</span></a></li>
+          <li><a class="nav-link" href="./01-philosophy-and-architecture.html"><span class="nav-number">01</span><span>设计哲学与总体架构</span></a></li>
+          <li><a class="nav-link active" href="./02-agent-loop.html" aria-current="page"><span class="nav-number">02</span><span>Agent Loop 与控制流状态机</span></a></li>
+          <li><a class="nav-link" href="./03-tools-and-execution.html"><span class="nav-number">03</span><span>工具系统、执行调度与 CodeMode</span></a></li>
+          <li><a class="nav-link" href="./04-context-memory-sessions.html"><span class="nav-number">04</span><span>上下文工程、记忆系统与树状会话</span></a></li>
+          <li><a class="nav-link" href="./05-skills-and-plugins.html"><span class="nav-number">05</span><span>Skills 渐进式披露与插件化架构</span></a></li>
+          <li><a class="nav-link" href="./06-protocols.html"><span class="nav-number">06</span><span>交互协议栈：LLM Wire、MCP、ACP 与 RPC</span></a></li>
+          <li><a class="nav-link" href="./07-security-and-sandboxing.html"><span class="nav-number">07</span><span>安全模型、沙箱隔离与权限边界</span></a></li>
+          <li><a class="nav-link" href="./08-multi-agent-and-durability.html"><span class="nav-number">08</span><span>多 Agent 协作、子代理与持久化执行</span></a></li>
+          <li><a class="nav-link" href="./09-tui-telemetry-evals.html"><span class="nav-number">09</span><span>终端渲染、可观测性与评测闭环</span></a></li>
+          <li><a class="nav-link" href="./10-engineering-playbook.html"><span class="nav-number">10</span><span>生产级 Agent Harness 工程手册</span></a></li>
+          <li><a class="nav-link" href="./11-build-your-own-coding-agent.html"><span class="nav-number">11</span><span>实战：从零搭建 Coding Agent</span></a></li>
+        </ol>
+        <p class="sidebar-empty" role="status" hidden>没有匹配的章节</p>
+      </nav>
+      <a class="sidebar-repo-link" href="https://github.com/xzwsloser/mini-agent" target="_blank" rel="noopener noreferrer">↗ GitHub 源码 &amp; mini-agent</a>
+    </aside>
+
+    <main class="content-wrap" id="main-content" tabindex="-1">
+      <article class="main-article">
+        <header class="article-header">
+          <p class="article-meta"><span class="chapter-badge">CHAPTER 02</span><span class="reading-meta">全书 11 章</span></p>
+          <h1>第 02 章：Agent Loop 与控制流状态机</h1>
+        </header>
+        <h2 id="agent-loop-state-machine">一、核心命题：Agent Loop 不是 <code>while</code> 循环，而是并发调度与异常恢复状态机</h2>
+        <aside class="callout callout-insight">
+          <div class="callout-title">结论先行：</div>
+          <div class="callout-body">
+            <p>初学者眼中的 Agent Loop 是 <code>while (resp.toolCalls) { ... }</code>；而生产级 Harness 中的 Agent Loop 本质上是一个<strong>融合了异步输入队列、流式事件投影、事务性状态检查点（Checkpoint）、合作式取消（Cooperative Abort）与上下文溢出自愈的状态机</strong>。真正棘手的从来不是「正常跑通」，而是当用户在中途插话、API 流在吐出一半 <code>tool_call</code> 时断开、或者工具执行到一半触发溢出/超时时，系统能否保证会话状态不损坏（Transcript Invariant）且动作不重复触发。</p>
+          </div>
+        </aside>
+        <p>如果忽略这些边界条件，Naive Agent Loop 会在生产环境反复出现三种致命故障：</p>
+        <ol type="1">
+          <li><strong>孤立 Tool Call 毒化后续对话</strong>：当请求在流式输出一半时被用户 <code>Ctrl+C</code> 或网络超时截断，历史记录中一旦留下缺少对应 <code>tool_result</code> 的 <code>tool_use</code> 块，Anthropic Messages API 与 OpenAI Responses API 均会在下一轮直接返回 400 拒绝服务。</li>
+          <li><strong>输入打断时机错乱（Race with Active Tools）</strong>：用户在模型跑耗时工具时发来纠偏指令，如果直接打断正在写文件的子进程，会留下半残的文件与不可预测的副作用；如果干等到整轮任务彻底结束再处理，模型又会在错误方向上白跑好几轮。</li>
+          <li><strong>动态增删工具破坏前缀缓存或破坏重放确定性</strong>：如果在循环中直接原地修改全局 <code>tools</code> 数组，历史回放与 KV-Cache 前缀会同时失真。</li>
+        </ol>
+        <figure class="diagram-figure">
+          <div class="diagram-frame">
+            <img src="../assets/images/02-agent-loop-state-machine.svg" alt="生产级 Agent Loop 状态机与恢复边界图" data-zoomable loading="lazy" width="1440" height="810" decoding="async" />
+            <span class="diagram-zoom-hint">点击放大架构图</span>
+          </div>
+          <figcaption><strong>图 02 导读</strong>：完整的生产级循环包含五层结构：(1) 分离「轮间插队（Steering）」与「空闲续接（Follow-Up）」的双输入队列；(2) 每轮发送前将内部 <code>AgentMessage</code> 投影为模型合法 <code>Message</code> 并声明工具变更；(3) 流式采样并捕获 <code>413 / Overflow</code> 自动走压缩重试；(4) 校验-策略-调度-截断四段式工具流水线；(5) 横跨底部的持久意图提交与中断修复层。</figcaption>
+        </figure>
+        <hr />
+        <h2 id="async-streaming-queues">二、设计思想演化：从同步轮询到异步流式队列模型</h2>
+        <p>OpenAI 在《Unrolling the Codex Agent Loop》中把生产级 Loop 拆解为「Prompt 组装 → 流式采样 → 工具执行 → 压缩/恢复」的持续状态演化；Pi 与 DeepSeek Harness 则进一步明确了<strong>应用层消息模型（<code>AgentMessage</code> / <code>SessionEvent</code>）与模型传输消息模型（LLM <code>Message</code>）必须解耦</strong>的原则。</p>
+        <p>在这个演化谱系中，有两条极其关键的设计规律：</p>
+        <ol type="1">
+          <li><strong>将「一次 Turn」与「一次 Run」分离</strong>：在早期对话系统里，一次模型调用就是一个 Turn；但在 Coding Agent 中，用户提交一个任务（Run）可能触发十几次连续的「模型采样 → 工具执行 → 模型采样」子步骤（Step / Turn）。</li>
+          <li><strong>明确「打断（Steer）」与「排队（Follow-up）」的调度点（Scheduling Points）</strong>：两者都不能在工具写盘的半途粗暴强杀状态，而是分别挂在「每轮工具批结算之后」与「循环即将自然终止之前」。</li>
+        </ol>
+        <hr />
+        <h2 id="per-system-loop-flowcharts">四大系统控制流逐一对比（Mermaid 流程图）</h2>
+        <p>尽管宏观上都是「采样 → 调度工具 → 回填继续」，四套系统在<strong>队列调度点、流式抢跑时机与中断修复路径</strong>上各有精巧设计。点击下方标签切换查看各系统的精确控制流：</p>
+        <div class="code-tabs" data-tabs>
+  <div class="code-tab-list" role="tablist">
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="m-pi">Pi `runLoop` 流程</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="m-codex">Codex `RegularTask` 流程</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="m-dsh">DeepSeek `ReactLoopAgent`</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="m-claude">Claude Code `query()`</button>
+  </div>
+  <div class="code-tab-panel active" data-panel="m-pi"><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">Pi agent-loop.ts 双队列与声明周期</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart TD
+  Start([&quot;runAgentLoop(prompts)&quot;]) --&gt; Decl[&quot;declareToolChanges() 记录工具增量&quot;]
+  Decl --&gt; Steer0[&quot;拉取 Steering 队列&quot;]
+  Steer0 --&gt; PrepReq[&quot;prepareRequest(): Session 投影 + 路由&quot;]
+  PrepReq --&gt; Stream[&quot;streamAssistantResponse()&quot;]
+  Stream --&gt; StopCheck{&quot;stopReason?&quot;}
+  StopCheck -- &quot;error / aborted&quot; --&gt; EndErr[&quot;结束（不执行 toolCalls）&quot;]
+  StopCheck -- &quot;length&quot; --&gt; FailTrunc[&quot;failToolCallsFromTruncatedMessage()&quot;]
+  FailTrunc --&gt; PrepNext
+  StopCheck -- &quot;stop / tool_calls&quot; --&gt; HasTC{&quot;有 toolCalls?&quot;}
+  HasTC -- &quot;Yes&quot; --&gt; Exec[&quot;executeToolCalls()&quot;]
+  Exec --&gt; TermCheck{&quot;全部 terminate===true?&quot;}
+  TermCheck -- &quot;Yes&quot; --&gt; FollowCheck
+  TermCheck -- &quot;No&quot; --&gt; PrepNext[&quot;prepareNextTurn() + 轮后 Poll Steering&quot;]
+  PrepNext --&gt; PrepReq
+  HasTC -- &quot;No&quot; --&gt; FollowCheck{&quot;FollowUp 队列非空?&quot;}
+  FollowCheck -- &quot;Yes&quot; --&gt; PrepNext
+  FollowCheck -- &quot;No&quot; --&gt; Done([&quot;emit agent_end&quot;])</pre>
+  </div>
+</div></div>
+  <div class="code-tab-panel" data-panel="m-codex" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">Codex 有界 Submission + Responses WS/SSE + 宽限取消</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart TD
+  Sub([&quot;SubmissionOp (Bounded 512)&quot;]) --&gt; Loop[&quot;submission_loop&quot;]
+  Loop --&gt; Admit{&quot;已有活跃 Turn?&quot;}
+  Admit -- &quot;Yes&quot; --&gt; Steer[&quot;start_or_steer -&gt; InputQueue&quot;]
+  Admit -- &quot;No&quot; --&gt; Spawn[&quot;spawn RegularTask::run_turn()&quot;]
+  Spawn --&gt; PreC[&quot;run_pre_sampling_compact()&quot;]
+  PreC --&gt; OpenWS[&quot;open_model_response(): WS prev_response_id&quot;]
+  OpenWS -- &quot;WS 异常&quot; --&gt; Fallback[&quot;handle_response_stream_error -&gt; HTTPS SSE&quot;]
+  Fallback --&gt; OpenWS
+  OpenWS -- &quot;OutputItemDone&quot; --&gt; Dispatch[&quot;ToolCallRuntime (RwLock) + FuturesOrdered&quot;]
+  Dispatch --&gt; NeedMore{&quot;待处理输入或需续采?&quot;}
+  NeedMore -- &quot;Yes&quot; --&gt; PreC
+  NeedMore -- &quot;No&quot; --&gt; Complete([&quot;EventMsg::TurnComplete&quot;])</pre>
+  </div>
+</div></div>
+  <div class="code-tab-panel" data-panel="m-dsh" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">DeepSeek 四步节拍器与双态提交</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart TD
+  Turn([&quot;append turn/start&quot;]) --&gt; PreStep[&quot;preStep(): Inbox claim + ToolStep.capture()&quot;]
+  PreStep --&gt; HookPre[&quot;waterfall: agent/pre-step&quot;]
+  HookPre -- &quot;reject&quot; --&gt; BlockEnd([&quot;turnEnds: blocked&quot;])
+  HookPre -- &quot;enter&quot; --&gt; PrepReq[&quot;prepareRequest(): agent/request + prepareCall&quot;]
+  PrepReq --&gt; CommitIn[&quot;Session.commit(claimedInput) + step/start&quot;]
+  CommitIn --&gt; Stream[&quot;llm/stream + 瞬态 agent/assistant-stream&quot;]
+  Stream -- &quot;成功&quot; --&gt; CommitMsg[&quot;记录 assistant/message&quot;]
+  Stream -- &quot;需重试&quot; --&gt; Attempt[&quot;记录 log-only assistant/attempt&quot;]
+  CommitMsg --&gt; RunTools[&quot;ctx.tools.execute()&quot;]
+  RunTools --&gt; NextStep{&quot;Inbox 仍有输入或需继续?&quot;}
+  NextStep -- &quot;Yes&quot; --&gt; PreStep
+  NextStep -- &quot;No&quot; --&gt; Closing[&quot;serial agent/turn-stopping -&gt; turn/end&quot;]</pre>
+  </div>
+</div></div>
+  <div class="code-tab-panel" data-panel="m-claude" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">Claude Code 流式执行与 3 次自动压缩熔断</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart TD
+  Entry([&quot;query(messages, ToolUseContext)&quot;]) --&gt; Micro[&quot;Budget / Snip / Microcompact&quot;]
+  Micro --&gt; API[&quot;callModel() + withRetry()&quot;]
+  API -- &quot;Context Overflow&quot; --&gt; Breaker{&quot;compactAttempts &lt; 3?&quot;}
+  Breaker -- &quot;Yes&quot; --&gt; AutoC[&quot;Reactive / Auto Compact &amp; 重试&quot;]
+  AutoC --&gt; API
+  Breaker -- &quot;No&quot; --&gt; Repair[&quot;yieldMissingToolResultBlocks() 修复残缺对&quot;]
+  API -- &quot;Streaming tool_use&quot; --&gt; STE[&quot;StreamingToolExecutor 边收边调度&quot;]
+  API -- &quot;无 tool_use&quot; --&gt; StopHook{&quot;Stop Hook 阻断?&quot;}
+  StopHook -- &quot;是 (带 stop_hook_active)&quot; --&gt; Entry
+  StopHook -- &quot;否&quot; --&gt; Finish([&quot;Terminal Complete&quot;])
+  STE --&gt; Entry</pre>
+  </div>
+</div></div>
+</div>
+        <h2 id="four-agent-loops">三、四大系统 Agent Loop 源码解剖</h2>
+        <h3 id="pi-agent-loop">1. Pi：<code>AgentMessage</code> 边界、<code>declareToolChanges</code> 与双队列调度</h3>
+        <p>Pi 的核心循环位于 <a href="https://github.com/earendil-works/pi/blob/main/packages/agent/src/agent-loop.ts#L111" target="_blank" rel="noopener noreferrer">agent-loop.ts</a> 与有状态封装 <a href="https://github.com/earendil-works/pi/blob/main/packages/agent/src/agent.ts#L446" target="_blank" rel="noopener noreferrer">agent.ts</a>。它的每一步都围绕透明与可重放设计：</p>
+        <ul>
+          <li><strong>消息边界管线</strong>：在每次请求下游前，循环严格执行： <code>AgentContext.messages</code> → <code>transformContext(messages, signal)</code>（扩展插件裁剪/注入）→ <code>convertToLlm(messages)</code>（<a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/messages.ts#L157" target="_blank" rel="noopener noreferrer">messages.ts</a> 将 <code>custom</code>、<code>branchSummary</code>、<code>compactionSummary</code>、<code>bashExecution</code> 转为合法模型角色，并剔除标记 <code>excludeFromContext</code> 的记录）→ <code>normalizeContext</code> → <code>streamFn</code>。</li>
+          <li><strong>双队列调度点</strong>：<code>Agent</code> 维护两个 <code>PendingMessageQueue</code>（均支持 <code>"one-at-a-time"</code> 或 <code>"all"</code> 消费模式）：
+            <ul>
+              <li><strong>Steering 队列</strong>：<code>runLoop</code> 在首轮请求前以及<strong>每个 Turn（含其工具批次）结束后</strong>拉取 Steering 消息——这意味纠偏信息不会腰斩正在运行的 <code>bash</code> 或 <code>write</code>，但会在下一轮模型推理前立刻生效；</li>
+              <li><strong>Follow-Up 队列</strong>：仅当内部循环准备结束（模型未发出工具调用且无 Steering 消息）时才检查 Follow-Up 队列，相当于用户预先排好的下一步工作。</li>
+            </ul>
+          </li>
+          <li><strong>KV-Cache 友好的工具变更声明</strong>：进入 <code>runAgentLoop</code> 时，<code>declareToolChanges</code>（<a href="https://github.com/earendil-works/pi/blob/main/packages/agent/src/agent-loop.ts#L332" target="_blank" rel="noopener noreferrer">agent-loop.ts</a>）会回放历史 <code>SystemMessage</code> 中的 <code>toolsAdded</code>/<code>toolsRemoved</code>，与当前 <code>context.tools</code> 对比后，以增量 <code>SystemMessage</code> 形式写入对话流。同名工具定义变更会被编码为一次移除加一次新增。</li>
+          <li><strong>三层完成语义与隐患</strong>：底层 <code>EventStream</code> 提供 <code>.result()</code>；<code>Agent.waitForIdle()</code> 等待所有同步监听器与 <code>agent_end</code> 清理完成；会话层的 <code>agent_settled</code>（<a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/agent-session.ts#L2005" target="_blank" rel="noopener noreferrer">agent-session.ts</a>）则更晚，需等待重试、溢出压缩与扩展延续全部落定。值得注意的是，底层 <code>agentLoop</code> / <code>agentLoopContinue</code> 包装器通过 detached promise 推进流并在 <code>.then()</code> 中关闭流，缺少外层 <code>.catch()</code>——若自定义 <code>prepareNextTurn</code> 或 <code>streamFn</code> 同步/异步抛错，消费者可能永远收不到终止事件；而上层 <code>Agent</code> 则专门用 <code>try/catch/finally</code> 捕获并合成错误助手消息。</li>
+        </ul>
+        <h3 id="codex-agent-loop">2. OpenAI Codex：有界 <code>Submission</code> + 无界 <code>Event</code> 的异步通道架构</h3>
+        <p>Codex (<code>codex-rs/core</code>) 的循环设计带有鲜明的 Rust 并发工程印记（<a href="https://github.com/openai/codex/blob/main/codex-rs/core/src/session/mod.rs#L790" target="_blank" rel="noopener noreferrer">session/mod.rs</a>）：</p>
+        <ul>
+          <li><strong>非对称双通道</strong>：每个会话分配一个容量为 <strong>512</strong> 的有界 <code>async_channel</code>（<code>SubmissionOp</code> 提交队列，向客户端施加背压），以及一个无界的 <code>Event</code> 事件队列（确保核心引擎不会被慢速 UI 消费者阻塞）。</li>
+          <li><strong>准入与 Steering</strong>：<code>turn_start_inner</code> 调用 <code>start_or_steer</code>（<a href="https://github.com/openai/codex/blob/main/codex-rs/core/src/session/turn_input.rs#L487" target="_blank" rel="noopener noreferrer">turn_input.rs</a>）：若当前已有活跃 Turn，则尝试将新输入注入活跃 Turn 的 <code>InputQueue</code>（与多 Agent 邮箱共用该队列机制）；若无活跃 Turn，才走新建 Turn 准入。</li>
+          <li><strong>采样、WebSocket 增量续传与断流回退</strong>：<code>RegularTask::run_turns</code> 驱动 <code>run_turn()</code> 与 <code>try_run_sampling_request</code>（<a href="https://github.com/openai/codex/blob/main/codex-rs/core/src/session/turn.rs#L2083" target="_blank" rel="noopener noreferrer">turn.rs</a>）。<code>ModelClientSession::open_model_response</code> 优先尝试 Responses WebSocket（利用 <code>previous_response_id</code> 发送增量输入），一旦遇到传输失败，<code>handle_response_stream_error</code>（<a href="https://github.com/openai/codex/blob/main/codex-rs/core/src/responses_retry.rs#L72" target="_blank" rel="noopener noreferrer">responses_retry.rs</a>）会自动重置计数并降级切换到 HTTPS SSE 流重试。</li>
+          <li><strong>三阶段压缩点与优雅中止</strong>：<code>run_turn</code> 在采样前（<code>run_pre_sampling_compact</code>）、轮中与轮末均设置压缩检查点；用户中断 <code>turn_interrupt_inner</code> 会给予正在执行的 Tokio 任务一个宽限期（Grace Period）清理子进程与收尾状态，超时才强行 <code>abort</code> handle（<a href="https://github.com/openai/codex/blob/main/codex-rs/core/src/tasks/mod.rs#L1220" target="_blank" rel="noopener noreferrer">tasks/mod.rs</a>）。</li>
+        </ul>
+        <h3 id="deepseek-agent-loop">3. DeepSeek Harness：作为可逆插件的 <code>ReactLoopAgent</code> 与双态提交</h3>
+        <p>DeepSeek Harness 的循环引擎在 <code>packages/core/agent-loop</code> 中实现为一个标准的 Cordis <code>Service</code>（<code>AgentLoop</code>）：</p>
+        <ul>
+          <li><strong>四步节拍器</strong>：<code>ReactLoopAgent.turn()</code>（<a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/core/agent-loop/src/agent.ts#L285" target="_blank" rel="noopener noreferrer">agent.ts</a>）按严格节奏运行：
+            <ol type="1">
+              <li>写入 <code>turn/start</code> 事件到 Session；</li>
+              <li><code>preStep()</code> 从耐久收件箱 <code>ReactLoopInbox</code> 认领输入、捕获本步不可变的 <code>ToolStep</code> 快照、组装 <code>SystemPrompt</code>，并触发 <code>agent/pre-step</code> 允许上下文/压缩插件改写或拦截；</li>
+              <li><code>prepareRequest()</code> 运行 <code>agent/request</code> 并绑定适配器后，<code>step()</code> 才把认领的输入真正提交（Commit）到历史；</li>
+              <li>流式输出期间通过瞬态事件 <code>agent/assistant-stream</code> 推流，最终成功则记为 <code>assistant/message</code>，若因失败重试则记为仅审计用的 <code>assistant/attempt</code>。</li>
+            </ol>
+          </li>
+          <li><strong>修复孤立调用</strong>：即使进程意外中断，<a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/core/session/src/repair.ts" target="_blank" rel="noopener noreferrer">repair.ts</a> 中的 <code>interruptedTurnClosers</code> 与 <code>ToolCallRecovery</code> 也能在恢复时自动补齐缺失的 <code>tool_result</code> 与中断闭合事件。</li>
+        </ul>
+        <h3 id="claude-code-agent-loop">4. Claude Code：异步生成器 <code>query()</code> 与多级故障熔断</h3>
+        <p>根据社区架构重构（<code>book/ch05-agent-loop.md</code>）与官方公开契约（<code>CHANGELOG.md</code> &amp; <code>mods/types/claude-code.d.ts</code>）：</p>
+        <ul>
+          <li><strong>流式生成器驱动</strong>：内部以异步生成器 <code>query()</code> 为中心迭代产出流式增量与工具状态；每一轮若无工具调用，并非立即退出，而是先经过 <code>Stop</code> Hook 检查——官方明确定义了 <code>stop_hook_active</code> 字段告知 Hook 当前正处于延续迭代中，避免 Hook 无限触发死循环。</li>
+          <li><strong>错配修复与三重熔断自愈</strong>：重构分析指出其在中止或错误路径下通过 <code>yieldMissingToolResultBlocks()</code> 补全配对的 <code>tool_result</code>；针对上下文溢出与输出长度截断，结合官方 <code>CHANGELOG.md</code> 印证的 <strong>3 次自动压缩熔断器（circuit breaker）</strong>、<strong>重复立即重试守卫（refill guard）</strong> 与 <strong>Reactive Compaction（响应式压缩）</strong>，在向用户报错前先尝试静默自愈（降级模型、收拢上下文或提高输出上限续写）。</li>
+        </ul>
+        <hr />
+        <h2 id="state-transition-code">四、四大系统 Agent Loop 状态转移源码对比</h2>
+        <div class="code-tabs" data-tabs>
+  <div class="code-tab-list" role="tablist">
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi">Pi (`agent-loop.ts`:184-260)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (`turn.rs`:229-299)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (`agent.ts`:285-352)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude Code (Official `CHANGELOG` + Reconstructed `query`)</button>
+  </div>
+  <div class="code-tab-panel active" data-panel="pi"><pre><code class="language-ts">// packages/agent/src/agent-loop.ts:184-236 (双循环 + Steering/FollowUp + prepareNextTurn)
+let pendingMessages: AgentMessage[] = (await config.getSteeringMessages?.()) || [];
+
+while (true) { // 外层：仅当内部空闲且 FollowUp 队列非空时继续
+  let hasMoreToolCalls = true;
+  while (hasMoreToolCalls || pendingMessages.length &gt; 0) { // 内层：工具调用与 Steering
+    let preparedMessages: AgentMessage[] = [];
+    if (lastCompletedTurn) {
+      const nextTurnSnapshot = await config.prepareNextTurn?.(lastCompletedTurn);
+      if (nextTurnSnapshot) {
+        currentContext = nextTurnSnapshot.context ?? currentContext;
+        preparedMessages = nextTurnSnapshot.messages ?? [];
+      }
+      // 准备阶段（如压缩）可能耗时较长；仅当前面没拿到 Steering 时再轮询一次
+      if (pendingMessages.length === 0) {
+        pendingMessages = (await config.getSteeringMessages?.()) || [];
+      }
+      await emit({ type: &quot;turn_start&quot; });
+    }
+    for (const message of declareToolChanges(currentContext, [...preparedMessages, ...pendingMessages])) {
+      await emit({ type: &quot;message_start&quot;, message });
+      await emit({ type: &quot;message_end&quot;, message });
+      currentContext.messages.push(message);
+      newMessages.push(message);
+    }
+    pendingMessages = [];
+    const message = await streamAssistantResponse(currentContext, config, signal, emit, streamFunction);
+    if (message.stopReason === &quot;error&quot; || message.stopReason === &quot;aborted&quot;) break;
+  }
+}</code></pre></div>
+  <div class="code-tab-panel" data-panel="codex" hidden><pre><code class="language-rust">// codex-rs/core/src/session/turn.rs:255-299 (预采样压缩与失败输入保护)
+let auto_compaction_enabled = sess.services.thread_extension_data.get::&lt;AutoCompactionDisabled&gt;().is_none();
+// 先排空上一轮结束后异步 Hook 产出的结果，再记录本轮用户输入
+drain_async_hook_results(&amp;sess, &amp;turn_context, /*before_user_prompt*/ true).await;
+
+let mut client_session = prewarmed_client_session
+    .unwrap_or_else(|| sess.services.model_client.new_session());
+
+// 在把新输入正式压入历史之前先尝试预采样压缩；即使压缩被中断或失败，也确保新输入不丢失
+if auto_compaction_enabled
+    &amp;&amp; let Err(err) = preserve_initial_input_during(
+        &amp;sess, &amp;turn_context, &amp;mut input, reads_host_roster,
+        run_pre_sampling_compact(&amp;sess, &amp;turn_context, &amp;mut client_session, &amp;cancellation_token),
+    ).await?
+{
+    let _ = run_hooks_and_record_input_entries(
+        &amp;sess, &amp;turn_context, &amp;turn_context.capture_current_model_info(),
+        Some(&amp;input), &amp;[], PersistContext::Standard,
+    ).await;
+    if crate::tasks::ends_turn_as_interrupted(&amp;err) { /* ... */ }
+}</code></pre></div>
+  <div class="code-tab-panel" data-panel="dsh" hidden><pre><code class="language-ts">// packages/core/agent-loop/src/agent.ts:285-352 (Step 快照 + Waterfall 钩子 + 故障修复监听)
+private async preStep(target: InboxTarget, position: { turn: number; step: number }): Promise&lt;PreparedStep&gt; {
+  const signal = this.phase.abort.signal
+  const claimed = this.inbox.claim(target, position.turn)
+  const selection = this.model.current()!
+  // 1. 捕获当前 Step 冻结的工具清单，防止插件热更新导致旧调用语义漂移
+  const toolStep = ToolStep.capture(this.loopCtx.tools, this)
+  const assembly = await this.loopCtx.systemPrompt.assemble({ ...assembleContextFor(this, signal), modelSelection: selection, toolStep })
+  signal.throwIfAborted()
+  // 2. 通过 Cordis waterfall 允许上下文压缩或插件拦截/改写输入
+  const decision = await this.dispatch.waterfall(
+    &#x27;agent/pre-step&#x27;, { messages: claimed, ...position, signal, modelSelection: selection },
+    (): Promise&lt;PreStepDecision&gt; =&gt; Promise.resolve({ kind: &#x27;enter&#x27;, messages: claimed }),
+  )
+  if (decision.kind === &#x27;reject&#x27;) return decision
+  return { ...decision, assembly, selection, toolStep }
+}
+// 在每个 Step 开启前挂上 ToolCallRecovery 监听 session/event，崩溃中断时自动补齐残缺 tool_result
+const toolRecovery = new ToolCallRecovery()
+const stopRecovery = this.ctx.on(&#x27;session/event&#x27;, (session, event) =&gt; {
+  if (session === this.session) toolRecovery.observe(event)
+})</code></pre></div>
+  <div class="code-tab-panel" data-panel="claude" hidden><pre><code class="language-ts">// Reconstruction (book/ch05-agent-loop.md) + Official CHANGELOG.md:10235, 9849
+// 1. 三次自动压缩熔断器：防止在无法再缩小的长输入上无限死循环重试
+const MAX_COMPACT_RETRIES = 3;
+
+async function* query(messages: Message[], ctx: ToolUseContext) {
+  let compactAttempts = 0;
+  while (true) {
+    try {
+      for await (const ev of callModelAndStreamTools(messages, ctx)) { yield ev; }
+      compactAttempts = 0;
+      const stopDecision = await runStopHooks({ stop_hook_active: true }); // Official CHANGELOG field
+      if (!stopDecision.continueReason) break;
+    } catch (err) {
+      if (isContextOverflow(err) &amp;&amp; compactAttempts &lt; MAX_COMPACT_RETRIES) {
+        compactAttempts++;
+        messages = await reactiveCompact(messages);
+        continue;
+      }
+      // 不可恢复或中止前，必须为已发出的 tool_use 合成配对的 tool_result 防止 400 污染
+      yield* yieldMissingToolResultBlocks(messages);
+      throw err;
+    }
+  }
+}</code></pre></div>
+</div>
+        <hr />
+        <h2 id="loop-tradeoffs">五、系统工程权衡与反模式警示</h2>
+        <aside class="callout callout-tradeoff">
+          <div class="callout-title">系统权衡：流式期间即刻执行工具（Eager Dispatch）vs 等完整响应后执行（Batch Dispatch）</div>
+          <div class="callout-body">
+            <p>Claude Code（重构分析中的 <code>StreamingToolExecutor</code>）与 Codex（在 <code>OutputItemDone</code> 到达时即派发）都在 LLM 还在吐出后续 Token 时就开始执行已经闭合的只读工具调用，大幅掩盖了工具 I/O 延迟（Hide Latency）。而 Pi 选择等整条 <code>AssistantMessage</code> 流结束后再统一执行 <code>executeToolCalls</code>。</p>
+            <p><strong>工程本质</strong>：流式早启动（Eager Dispatch）能显著降低端到端延迟，但代价是一旦该条流在后半段遭遇 <code>length</code> 截断、网络断流重试或 <code>abort</code>，前面<strong>已经跑出去并产生外部副作用的工具调用无法回滚</strong>（Claude Code 的 <code>discard()</code> 仅丢弃结果而不回滚副作用）。Pi 的整轮结束后校验策略（遇到 <code>stopReason === "length"</code> 时直接拒绝对截断风险下的工具调用执行）用轻微延迟换取了极高的数据一致性。</p>
+          </div>
+        </aside>
+        <aside class="callout callout-antipattern">
+          <div class="callout-title">反模式警示：不要让同步/异步事件监听器形成反向死锁</div>
+          <div class="callout-body">
+            <p>Pi 在 <code>Agent.processEvents</code> 中按顺序 <code>await</code> 每个监听器的完成以提供背压（Backpressure），这意味着如果某个 UI 或扩展监听器在 <code>agent_end</code> 之前错误地调用并等待同一个实例的 <code>waitForIdle()</code>，整个循环会立刻死锁。而在 Codex 中采用无界 <code>Event</code> 通道彻底解耦了引擎与消费者进度，代价则是当客户端长时间不消费时内存可能持续上涨。</p>
+          </div>
+        </aside>
+        <section class="learner-box" aria-label="学习者视角总结">
+  <div class="learner-box-header">
+    <h3 class="learner-box-title">学习者视角：重点掌握、直接复用与初期取舍</h3>
+  </div>
+  <div class="learner-grid">
+    <div class="learner-col learner-col--core">
+      <h4>必须吃透的核心不变量</h4>
+      <ul><li><strong>Tool Pair 不变量</strong>：历史中每一条 <code>assistant.toolCalls</code> 都必须有严格对应的 <code>toolResult</code>，任何取消/崩溃路径都必须自动补齐占位结果。</li><li><strong>Steering vs Follow-up 分层调度</strong>：用户打断绝不腰斩正在写的磁盘操作，而是在当前工具批结算后的 Turn 边界切入。</li></ul>
+    </div>
+    <div class="learner-col learner-col--reuse">
+      <h4>可直接搬进自建 Harness</h4>
+      <ul><li>在你的自建 Loop 中加入 <code>stopReason === 'length'</code> 保护：流被长度截断时绝不执行哪怕刚好能 JSON.parse 成功的残缺工具参数。</li><li>照搬 <strong>3 次 Auto-Compact 熔断器</strong>，避免上下文确实装不下时无限调用摘要接口烧钱。</li></ul>
+    </div>
+    <div class="learner-col learner-col--skip">
+      <h4>入门期可暂缓/跳过</h4>
+      <ul><li>初期 <strong>不要急于实现 Claude 式的流式边收边执行（StreamingToolExecutor）</strong> 或 Codex 式 Responses WebSocket 增量重传；先做 Pi 式的「整条响应完再执行批工具」更易调试且零半残副作用风险。</li></ul>
+    </div>
+  </div>
+</section>
+        <h3 id="checklist">本章要点 Checklist</h3>
+        <ul>
+          <li><strong>分离 Run 与 Turn</strong>：允许用户在 Run 进行中通过 <code>Steering</code> 队列纠偏，但只在安全边界（Turn 之间）注入上下文。</li>
+          <li><strong>修复残缺 Tool Pair</strong>：任何中断、超时、流错误都必须在持久层或投影层补齐合成的 <code>tool_result</code>，保证下次请求不触发 400 拒绝。</li>
+          <li><strong>工具定义与执行解耦</strong>：像 Pi 的 <code>declareToolChanges</code> 和 DeepSeek 的 <code>ToolStep.capture()</code> 一样，把模型当时看到的可调用工具集合固定在当前 Step 边界，防止跨步竞态。</li>
+        </ul>
+
+        <nav class="chapter-nav" aria-label="相邻章节">
+          <a href="./01-philosophy-and-architecture.html" rel="prev">
+            <span class="chapter-nav-label">上一章</span>
+            <span class="chapter-nav-title">第 01 章：设计哲学与总体架构</span>
+          </a>
+          <a href="./03-tools-and-execution.html" rel="next">
+            <span class="chapter-nav-label">下一章</span>
+            <span class="chapter-nav-title">第 03 章：工具系统、执行调度与 CodeMode</span>
+          </a>
+        </nav>
+      </article>
+    </main>
+
+    <aside class="toc-panel">
+      <nav aria-labelledby="toc-heading">
+        <p class="toc-heading" id="toc-heading">本页目录</p>
+        <ul class="toc-list" id="toc-list">
+        <li class="toc-level-2"><a href="#agent-loop-state-machine">一、核心命题：Agent Loop 不是 while 循环，而是并发调度与异常恢复状态机</a></li>
+        <li class="toc-level-2"><a href="#async-streaming-queues">二、设计思想演化：从同步轮询到异步流式队列模型</a></li>
+        <li class="toc-level-2"><a href="#per-system-loop-flowcharts">四大系统控制流逐一对比（Mermaid 流程图）</a></li>
+        <li class="toc-level-2"><a href="#four-agent-loops">三、四大系统 Agent Loop 源码解剖</a></li>
+        <li class="toc-level-3"><a href="#pi-agent-loop">1. Pi：AgentMessage 边界、declareToolChanges 与双队列调度</a></li>
+        <li class="toc-level-3"><a href="#codex-agent-loop">2. OpenAI Codex：有界 Submission + 无界 Event 的异步通道架构</a></li>
+        <li class="toc-level-3"><a href="#deepseek-agent-loop">3. DeepSeek Harness：作为可逆插件的 ReactLoopAgent 与双态提交</a></li>
+        <li class="toc-level-3"><a href="#claude-code-agent-loop">4. Claude Code：异步生成器 query() 与多级故障熔断</a></li>
+        <li class="toc-level-2"><a href="#state-transition-code">四、四大系统 Agent Loop 状态转移源码对比</a></li>
+        <li class="toc-level-2"><a href="#loop-tradeoffs">五、系统工程权衡与反模式警示</a></li>
+        <li class="toc-level-3"><a href="#checklist">本章要点 Checklist</a></li>
+      </ul>
+      </nav>
+    </aside>
+  </div>
+</body>
+</html>

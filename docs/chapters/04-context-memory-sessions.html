@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>第 04 章：上下文工程、记忆系统与树状会话 | Agent Harness 架构深潜</title>
+  <script src="../assets/mermaid.min.js"></script>
+  <script src="../assets/app.js"></script>
+  <link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">跳到正文</a>
+  <div class="reading-progress" aria-hidden="true"></div>
+  <header class="mobile-header">
+    <button class="sidebar-toggle" id="sidebar-toggle" type="button" aria-label="打开章节目录" aria-controls="sidebar" aria-expanded="false">☰</button>
+    <a class="mobile-title" href="../index.html">Agent Harness 架构深潜</a>
+    <div class="theme-mobile-slot"></div>
+  </header>
+
+  <div class="page-shell">
+    <div class="sidebar-backdrop" hidden aria-hidden="true"></div>
+    <aside class="sidebar" id="sidebar" aria-labelledby="sidebar-title">
+      <button class="sidebar-close" type="button" aria-label="关闭章节目录">×</button>
+      <header class="sidebar-brand">
+        <a class="brand-title" id="sidebar-title" href="../index.html">Agent Harness 架构深潜</a>
+        <span class="brand-subtitle">Pi · Codex · DeepSeek · Claude Code</span>
+      </header>
+      <div class="sidebar-tools">
+        <input id="sidebar-filter" type="search" placeholder="搜索章节" aria-label="搜索章节" aria-controls="chapter-list" autocomplete="off">
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="深色主题" aria-pressed="false" title="切换到深色主题">☀</button>
+      </div>
+      <nav aria-label="全书章节">
+                <ol id="chapter-list">
+          <li><a class="nav-link" href="../index.html"><span class="nav-number" aria-hidden="true">—</span><span>导读与全景</span></a></li>
+          <li><a class="nav-link" href="./01-philosophy-and-architecture.html"><span class="nav-number">01</span><span>设计哲学与总体架构</span></a></li>
+          <li><a class="nav-link" href="./02-agent-loop.html"><span class="nav-number">02</span><span>Agent Loop 与控制流状态机</span></a></li>
+          <li><a class="nav-link" href="./03-tools-and-execution.html"><span class="nav-number">03</span><span>工具系统、执行调度与 CodeMode</span></a></li>
+          <li><a class="nav-link active" href="./04-context-memory-sessions.html" aria-current="page"><span class="nav-number">04</span><span>上下文工程、记忆系统与树状会话</span></a></li>
+          <li><a class="nav-link" href="./05-skills-and-plugins.html"><span class="nav-number">05</span><span>Skills 渐进式披露与插件化架构</span></a></li>
+          <li><a class="nav-link" href="./06-protocols.html"><span class="nav-number">06</span><span>交互协议栈：LLM Wire、MCP、ACP 与 RPC</span></a></li>
+          <li><a class="nav-link" href="./07-security-and-sandboxing.html"><span class="nav-number">07</span><span>安全模型、沙箱隔离与权限边界</span></a></li>
+          <li><a class="nav-link" href="./08-multi-agent-and-durability.html"><span class="nav-number">08</span><span>多 Agent 协作、子代理与持久化执行</span></a></li>
+          <li><a class="nav-link" href="./09-tui-telemetry-evals.html"><span class="nav-number">09</span><span>终端渲染、可观测性与评测闭环</span></a></li>
+          <li><a class="nav-link" href="./10-engineering-playbook.html"><span class="nav-number">10</span><span>生产级 Agent Harness 工程手册</span></a></li>
+          <li><a class="nav-link" href="./11-build-your-own-coding-agent.html"><span class="nav-number">11</span><span>实战：从零搭建 Coding Agent</span></a></li>
+        </ol>
+        <p class="sidebar-empty" role="status" hidden>没有匹配的章节</p>
+      </nav>
+      <a class="sidebar-repo-link" href="https://github.com/xzwsloser/mini-agent" target="_blank" rel="noopener noreferrer">↗ GitHub 源码 &amp; mini-agent</a>
+    </aside>
+
+    <main class="content-wrap" id="main-content" tabindex="-1">
+      <article class="main-article">
+        <header class="article-header">
+          <p class="article-meta"><span class="chapter-badge">CHAPTER 04</span><span class="reading-meta">全书 11 章</span></p>
+          <h1>第 04 章：上下文工程、记忆系统与树状会话</h1>
+        </header>
+        <h2 id="context-thesis">一、核心命题：上下文工程的本质是「KV-Cache 经济学」与「抗衰减内存管理」</h2>
+        <aside class="callout callout-insight">
+          <div class="callout-body">
+            <p><strong>结论先行</strong>：在多轮 Coding Agent 运行中，历史消息与代码片段会持续膨胀，输入与输出 Token 比例常达 <strong>100:1</strong>。如果不对输入流进行结构化编排，你会同时遭遇两场灾难：<strong>账单与首字延迟（TTFT）失控</strong>，以及<strong>上下文腐烂（Context Rot）导致的推理准确率断崖下跌</strong>。因此，生产级上下文与记忆系统的第一性原理不是「把所有东西都放进 RAG 或对话历史」，而是：<strong>死守 KV-Cache 稳定前缀 + 采用树状非破坏性会话存储 + 实施分层可逆的压缩与外部文件系统卸载</strong>。</p>
+          </div>
+        </aside>
+        <figure class="diagram-figure">
+          <div class="diagram-frame">
+            <img src="../assets/images/04-context-memory-tree.svg" alt="上下文工程、KV-Cache 前缀稳定性与树状会话结构图" data-zoomable loading="lazy" />
+            <span class="diagram-zoom-hint">点击放大架构图</span>
+          </div>
+          <figcaption><strong>图 04 导读</strong>：左侧展示请求体的物理缓存分层——越靠前的区块（System Preamble、静态工具、仓库规则）越必须字节级不可变；中间通过追加式工具增量或 Logit Masking 避免原地修改前缀；右侧展示 Pi 的非破坏性 JSONL 树状会话与跨系统四级上下文缩减管线。</figcaption>
+        </figure>
+        <hr />
+        <h2 id="context-engineering">二、设计思想演化：从 Prompt Engineering 到 Context Engineering</h2>
+        <p>Anthropic 在《Effective Context Engineering for AI Agents》中指出：上下文是边际收益递减的有限资源，Agent 在长程运行中必须持续策展（Curate）高信号 Token 集合。而 Manus 在总结其海量生产实践后提出了更犀利的<strong>四大 KV-Cache 铁律</strong>：</p>
+        <ol type="1">
+          <li><strong>前缀字节脆弱性（Byte-Fragile Prefix）</strong>：无论是 Anthropic 的 <code>cache_control</code> 断点还是 OpenAI 的自动前缀哈希缓存，<strong>只要前缀中哪怕多了一个空格、时间戳秒数或改变了一个 JSON Key 的序列化顺序，后续全部缓存都会瞬间失效</strong>。</li>
+          <li><strong>严格追加（Append-Only）</strong>：绝不在对话中途回头修改历史消息，也不把实时动态变量（例如当前时间精确到秒、动态计数器）放在系统提示词顶部。</li>
+          <li><strong>屏蔽而非移除（Mask, Don't Remove）</strong>：当需要临时禁用某些工具时，直接从头部 <code>tools</code> 数组中删掉它们会立刻击穿 KV-Cache；更优策略是保持前部 Schema 静态不变，通过解码期 Logit Masking 或消息末尾追加状态说明来约束动作空间。</li>
+          <li><strong>文件系统即外部长期记忆</strong>：相比充满噪声的向量模糊检索，把大块产物、计划清单和主题笔记直接写成结构化的本地 Markdown 文件（如 <code>AGENTS.md</code>、<code>MEMORY.md</code>），让 Agent 用 <code>read</code> / <code>grep</code> 精确按需拉取，既可控又可审计。</li>
+        </ol>
+        <hr />
+        <h2 id="per-system-memory-flowcharts">四大系统会话投影与压缩流程图（Mermaid）</h2>
+        <p>理解「磁盘存储格式」与「请求时视图投影」如何分离，是掌控长程上下文工程的关键：</p>
+        <div class="code-tabs" data-tabs>
+  <div class="code-tab-list" role="tablist">
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="m4-pi">Pi 树状 JSONL 投影</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="m4-codex">Codex Rollout 与后台记忆</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="m4-dsh">DeepSeek `Session` 与 Pruner</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="m4-claude">Claude 5 级上下文缩减</button>
+  </div>
+  <div class="code-tab-panel active" data-panel="m4-pi"><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">Pi buildSessionProjection() 与非破坏性 Compaction</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart TD
+  JSONL[(&quot;Append-Only JSONL (id / parentId)&quot;)] --&gt; Path[&quot;buildSessionPath(leafId -&gt; root)&quot;]
+  Path --&gt; Entries[&quot;buildContextEntries(): 定位最新 CompactionEntry&quot;]
+  Entries --&gt; Edits[&quot;收集 ContextEditEntry (如失败重试置 null)&quot;]
+  Edits --&gt; Map[&quot;projectContextEntry(): 摘要 + firstKeptEntryId 后尾部&quot;]
+  Map --&gt; Tools[&quot;resolveTranscriptTools(): 按传输支持折叠或增量&quot;]
+  Tools --&gt; Check{&quot;tokens &gt; window - 16384?&quot;}
+  Check -- &quot;Yes&quot; --&gt; AppendC[&quot;追加 CompactionEntry (保留原始节点)&quot;]
+  Check -- &quot;No&quot; --&gt; Warm{&quot;到达 90% TTL 且期望净省 &gt;= $0.05?&quot;}
+  Warm -- &quot;Yes&quot; --&gt; Ping[&quot;1-token Cache Warming&quot;]</pre>
+  </div>
+</div></div>
+  <div class="code-tab-panel" data-panel="m4-codex" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">Codex Rollout 重建 + 两阶段后台记忆提取</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart LR
+  Roll[(&quot;RolloutRecorder JSONL&quot;)] --&gt; CoreR[&quot;reconstruct_rollout() -&gt; Core 上下文&quot;]
+  Roll --&gt; UIR[&quot;ThreadHistoryBuilder -&gt; App-Server 视图&quot;]
+  Roll --&gt; BgMem[&quot;start_memories_startup_task() (异步)&quot;]
+  BgMem --&gt; P1[&quot;Phase 1: 抽取合格 Rollout 记忆碎片&quot;]
+  P1 --&gt; P2[&quot;Phase 2: 合并去重写入本地记忆库&quot;]
+  P2 --&gt; Ext[&quot;ext/memories 注入与按需检索&quot;]
+  Fork[&quot;fork_prepared_thread()&quot;] --&gt; Ref[&quot;引用继承历史 base (省拷贝)&quot;]</pre>
+  </div>
+</div></div>
+  <div class="code-tab-panel" data-panel="m4-dsh" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">DeepSeek Session.deriveMessages() 与三级压缩</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart TD
+  Ev[&quot;Session.commit() (Append-only format 4)&quot;] --&gt; Cache{&quot;仅尾部追加?&quot;}
+  Cache -- &quot;Yes&quot; --&gt; Inc[&quot;增量扩展 deriveMessages() 投影缓存&quot;]
+  Cache -- &quot;No (压缩/替换)&quot; --&gt; Rebuild[&quot;全量重建投影缓存&quot;]
+  Inc --&gt; Prune{&quot;旧工具结果过大?&quot;}
+  Prune -- &quot;Yes&quot; --&gt; DoPrune[&quot;ToolResultPruner 写入 compaction/prune (零LLM成本)&quot;]
+  Prune -- &quot;No&quot; --&gt; Press{&quot;触发上下文压力或 413?&quot;}
+  Press -- &quot;Yes&quot; --&gt; Sum[&quot;BasicCompactionEngine 写入 compaction/summary&quot;]</pre>
+  </div>
+</div></div>
+  <div class="code-tab-panel" data-panel="m4-claude" hidden><div class="mermaid-card">
+  <div class="mermaid-header">
+    <span class="mermaid-title">Claude Code 内存索引与 5 级压缩梯度</span>
+    <div class="mermaid-actions">
+      <button type="button" class="mermaid-btn" data-mermaid-copy>复制 Mermaid</button>
+      <button type="button" class="mermaid-btn" data-mermaid-zoom>放大</button>
+    </div>
+  </div>
+  <div class="mermaid-diagram" data-mermaid-rendered="false">
+    <pre class="mermaid-source">flowchart TD
+  Boot[&quot;加载 Managed -&gt; ~/.claude/CLAUDE.md -&gt; .claude/rules&quot;] --&gt; MemIdx[&quot;加载 MEMORY.md 索引 (&lt;=200行 / 25KB)&quot;]
+  MemIdx --&gt; L1[&quot;Level 1: applyToolResultBudget() 落盘超长结果&quot;]
+  L1 --&gt; L2[&quot;Level 2: snip 旧对话轮次&quot;]
+  L2 --&gt; L3[&quot;Level 3: microcompact 按 tool_use_id 精确淘汰&quot;]
+  L3 --&gt; L4[&quot;Level 4: collapse 折叠跨度&quot;]
+  L4 --&gt; L5[&quot;Level 5: auto-compact 摘要 (3 次熔断)&quot;]</pre>
+  </div>
+</div></div>
+</div>
+        <h2 id="source-analysis">三、四大系统上下文、会话与记忆源码解剖</h2>
+        <h3 id="pi-session-tree">1. Pi：JSONL 树状会话、<code>declareToolChanges</code> 与缓存预热经济学</h3>
+        <p>Pi 在上下文与会话设计上做出了本手册最值得借鉴的两项原创贡献：</p>
+        <ul>
+          <li><strong>非破坏性树状 JSONL 会话（<a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/session-manager.ts#L1123" target="_blank" rel="noopener noreferrer">session-manager.ts</a>）</strong>：
+            <ul>
+              <li>每次运行并非写死一个线性数组，而是在版本 3 <code>SessionHeader</code> 之后追加带有 <code>id</code>、<code>parentId</code> 和 <code>timestamp</code> 的 JSONL 记录。<code>SessionManager</code> 在内存中维护 <code>byId</code> 索引与当前活跃叶节点 <code>leafId</code>。</li>
+              <li><strong>原地分支与抽枝（Branch &amp; Fork）</strong>：调用 <code>SessionManager.branch()</code> 只需把 <code>leafId</code> 挪到历史上的任意祖先节点，后续新消息就会以该节点为父节点长出新分支，而旧分支依然完整留在同一 JSONL 文件中；<code>AgentSession.navigateTree()</code> 还支持在切换分支前把旧分支摘要成一条 <code>BranchSummaryEntry</code> 附着在目标节点上；<code>createBranchedSession()</code> 则可将某条祖先路径抽离为独立的全新会话文件。</li>
+          </ul></li>
+          <li><strong>零删除压缩与投影溯源（<code>CompactionEntry</code> &amp; <code>ContextEditEntry</code>）</strong>：
+            <ul>
+              <li>当估算上下文突破 <code>contextWindow - reserveTokens</code>（默认保留 <strong>16,384 tokens</strong>，压缩后保留尾部 <strong>20,000 tokens</strong>，见 <a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/compaction/compaction.ts#L126" target="_blank" rel="noopener noreferrer">compaction.ts</a>）时，Pi 向树中追加一条包含 <code>summary</code>、<code>firstKeptEntryId</code> 和 <code>systemMessage</code> 检查点的 <code>CompactionEntry</code>。</li>
+              <li>下次请求前，<code>buildSessionProjection</code> 从 <code>leafId</code> 回溯构建视图：<strong>最新压缩摘要 + <code>firstKeptEntryId</code> 起的保留尾部 + 压缩后新增记录</strong>，同时利用 <code>ContextEditEntry</code>（如 <code>replacement: null</code>）把失败重试的半成品从模型视图中剔除——<strong>原始 JSONL 日志永远不被篡改</strong>，人类审计与断点回溯始终有完整记录。</li>
+          </ul></li>
+          <li><strong>工具增量与 KV-Cache 适配（<code>pi-ai</code>）</strong>：
+            <ul>
+              <li><a href="https://github.com/earendil-works/pi/blob/main/packages/ai/src/utils/transcript.ts#L58" target="_blank" rel="noopener noreferrer">transcript.ts</a> 的 <code>resolveTranscriptTools</code> 根据下游模型协议能力自动降级：对于原生支持增量工具块的接口（如 Anthropic 适配层保持顶层 <code>tools</code> 静态不变，把增量编码进历史消息），保留历史前缀缓存；对于只支持追加声明的接口，则在移除点处折叠前缀并保留其后新增声明的位置。</li>
+              <li>更绝的是 <a href="https://github.com/earendil-works/pi/blob/main/packages/ai/src/cache-warming.ts" target="_blank" rel="noopener noreferrer">cache-warming.ts</a>：Pi 将 Prompt Cache 维护显式建模为一个期望收益决策公式——在达到 TTL 的 90%（且至少留 10 秒余量）时，计算 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><mo stretchy="false" form="prefix">(</mo><mtext mathvariant="normal">continuation</mtext><mo stretchy="false" form="postfix">)</mo><mo>×</mo><mtext mathvariant="normal">miss penalty</mtext><mo>−</mo><mtext mathvariant="normal">refresh cost</mtext><mo>≥</mo><mi>$</mi><mn>0.05</mn></mrow><annotation encoding="application/x-tex">P(\text{continuation}) \times \text{miss penalty} - \text{refresh cost} \ge \$0.05</annotation></semantics></math>（流式期概率取 <code>1.0</code>，空闲期取 <code>0.15</code>），达标才发起极低成本的 1-token 保活刷新（且自动排除改变输出上限会导致 Cache Key 变化的 Anthropic budget-based thinking）。</li>
+          </ul></li>
+        </ul>
+        <h3 id="codex-rollout-memory">2. OpenAI Codex：Rollout 重建、<code>AGENTS.md</code> 发现链与两阶段提取记忆</h3>
+        <ul>
+          <li><strong>规范化回放与分叉</strong>：<code>RolloutRecorder</code>（<a href="https://github.com/openai/codex/blob/main/codex-rs/rollout/src/recorder.rs#L1071" target="_blank" rel="noopener noreferrer">rollout/recorder.rs</a>）将元数据、响应项、上下文、压缩检查点按 JSONL 落盘，<code>LocalThreadStore</code> 可辅以 SQLite 状态库加速检索；<code>reconstruct_rollout</code> 负责在 Core 侧重放模型上下文，而 <code>ThreadHistoryBuilder</code> 负责在 App-Server 侧投影给 UI 客户端。<code>fork_prepared_thread</code> 支持按引用继承父线程历史（减少重复拷贝但引入继承依赖）。</li>
+          <li><strong>分层指令发现（<code>AGENTS.md</code>）</strong>：<a href="https://github.com/openai/codex/blob/main/codex-rs/core/src/agents_md.rs#L201" target="_blank" rel="noopener noreferrer">agents_md.rs</a> 从最近的项目根目录逐层向下走到工作目录，每个目录按 <code>AGENTS.override.md</code> → <code>AGENTS.md</code> → 回退文件名顺序择一加载（跳过未信任项目，并受 <code>project_doc_max_bytes</code> 约束）。</li>
+          <li><strong>独立两阶段后台记忆流水线（<code>memories</code>）</strong>：区别于纯对话内记忆，Codex 源码中实现了专门的后台记忆提取管线（<code>memories/write/src/start.rs</code> → <code>phase1.rs</code> → <code>phase2.rs</code>），在后台异步从合格 Rollout 中提炼结构化记忆并合并入索引，由 <code>ext/memories</code> 提供本地搜索和读取，而对话恢复本身保持与可选记忆提取解耦。</li>
+        </ul>
+        <h3 id="deepseek-session-projection">3. DeepSeek Harness：<code>Session.deriveMessages()</code> 增量投影与微修剪插件</h3>
+        <ul>
+          <li><strong>单一事实源与纯投影缓存</strong>：在 DSH 中，所有对话事件先经 <code>Session.commit()</code> 序列化写入 Append-only 日志；<code>Session.deriveMessages()</code>（<a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/core/session/src/index.ts#L778" target="_blank" rel="noopener noreferrer">session/src/index.ts</a>）是纯函数投影层——只要尾部仅发生追加，它就能增量扩展缓存；一旦发生压缩替换或条目修改，才使局部投影缓存失效。同时任何流式执行期间的纯内存消息投影都必须通过 <code>SessionStore.registerMessageProjection()</code> 同步注册，确保离线或重连后的客户端（如 Web 刷新）读到完全一致的视图。</li>
+          <li><strong>插件化的三道压缩防线</strong>：
+            <ol type="1">
+              <li><code>ToolResultPruner</code>（无需调 LLM 的廉价规则修剪）：在日志中写入 <code>compaction/prune</code> 事件替换过大的旧工具结果，零模型成本减负；</li>
+              <li><code>BasicCompactionEngine</code>：监听 <code>agent/pre-step</code>（应对上下文压力或模型切换）与 <code>agent/request-error</code>（应对溢出报错），用 <code>compaction/summary</code> 替换选定区间；</li>
+              <li><code>compaction-image-offload</code>：专门针对多模态图片历史做卸载与错误兜底。</li>
+          </ol></li>
+        </ul>
+        <h3 id="claude-memory-compaction">4. Claude Code：5 级缩减管线、<code>CLAUDE.md</code> 与 <code>MEMORY.md</code> 按需索引</h3>
+        <ul>
+          <li><strong>多级指令与 <code>MEMORY.md</code> 索引机制</strong>：官方仓库与文档确认了组织托管指令、用户 <code>~/.claude/CLAUDE.md</code>、项目 <code>CLAUDE.md</code> / <code>.claude/CLAUDE.md</code>、<code>CLAUDE.local.md</code> 以及按文件路径条件触发的 <code>.claude/rules/</code>（<code>paths:</code> frontmatter）与 <code>@path</code> 相对引用；开启 Auto-Memory 后，每个项目拥有 <code>~/.claude/projects/&lt;project&gt;/memory/MEMORY.md</code>（首屏索引硬限制 <strong>200 行或 25 KB</strong>，Git Worktree 共享同一记忆目录），详细主题笔记按需读取。社区重构研究则揭示其内部还结合轻量模型筛选器（最多召回 5 条相关笔记）以减少无关记忆注入。</li>
+          <li><strong>5 级上下文缩减梯度（<code>book/ch05-agent-loop.md</code>）</strong>：按从轻到重依次触发：<code>applyToolResultBudget()</code>（单结果限流卸载） → <code>snip</code> 旧消息 → <strong><code>microcompact</code></strong>（按 <code>tool_use_id</code> 精确淘汰早期冗余工具结果，重构指出其甚至追踪 <code>cache_deleted_input_tokens</code> 来核算缓存失效代价） → 区间折叠（<code>collapse</code>） → 全量摘要 <code>auto-compact</code>（配合官方确认的 3 次失败熔断器）。</li>
+        </ul>
+        <hr />
+        <h2 id="context-mechanisms">四、四大系统上下文与记忆机制对照</h2>
+        <div class="code-tabs" data-tabs>
+  <div class="code-tab-list" role="tablist">
+    <button class="code-tab-btn active" role="tab" aria-selected="true" data-tab="pi">Pi (`session-manager.ts`:546 &amp; `cache-warming.ts`)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="codex">Codex (`agents_md.rs`:201 &amp; `rollout`)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="dsh">DeepSeek (`session/src/index.ts`:778 &amp; `Pruner`)</button>
+    <button class="code-tab-btn" role="tab" aria-selected="false" data-tab="claude">Claude (`CHANGELOG.md` &amp; `ch05`/`ch11`)</button>
+  </div>
+  <div class="code-tab-panel active" data-panel="pi"><pre><code class="language-ts">// packages/coding-agent/src/core/session-manager.ts:546-575 (非破坏性投影)
+export function buildSessionProjection(
+  entries: SessionEntry[],
+  leafId?: string | null,
+  byId?: Map&lt;string, SessionEntry&gt;,
+): SessionProjection {
+  const path = buildSessionPath(entries, leafId, byId);
+  const { thinkingLevel, model } = getSessionContextSettings(path);
+  const contextEntries = buildContextEntries(entries, leafId, byId);
+  const edits = new Map&lt;string, ContextEditEntry&gt;();
+  for (const entry of contextEntries) {
+    if (entry.type === &quot;context_edit&quot;) edits.set(entry.targetId, entry);
+  }
+  const projectedEntries = contextEntries.map(
+    (sourceEntry, index): ProjectedSessionEntry =&gt; ({
+      sourceEntry,
+      // 保留区间的头部若夹带更早的历史 CompactionEntry，仅索引 0 处的最新摘要生效
+      messages:
+        sourceEntry.type === &quot;compaction&quot; &amp;&amp; index &gt; 0
+          ? []
+          : projectContextEntry(sourceEntry, edits.get(sourceEntry.id)),
+    }),
+  );
+  return { entries: projectedEntries, messages: projectedEntries.flatMap((e) =&gt; e.messages), thinkingLevel, model };
+}</code></pre></div>
+  <div class="code-tab-panel" data-panel="codex" hidden><pre><code class="language-rust">// codex-rs/core/src/agents_md.rs:61-210 (分层指令发现)
+// 1. 仅在受信任项目中加载项目指令，并严格受 project_doc_max_bytes 字节预算限制
+// 2. 从最近的项目根目录逐级走到当前工作目录 cwd，每级按优先级择一：
+//    AGENTS.override.md -&gt; AGENTS.md -&gt; configured fallback filenames
+// 3. 结合 rollout/recorder.rs 与 memories/write/{phase1,phase2}.rs：
+//    会话恢复只依赖 JSONL rollout，不把核心可恢复性耦合到后台异步记忆提取任务上</code></pre></div>
+  <div class="code-tab-panel" data-panel="dsh" hidden><pre><code class="language-ts">// packages/core/session/src/index.ts:778 (增量派生模型视图)
+// Session.commit() 先校验并写入顺序事件再通知观察者；
+// Session.deriveMessages() 对仅尾部追加的场景做 O(delta) 增量投影缓存；
+// 一旦 compaction-tool-result-pruner 写入 compaction/prune 替换超大工具输出，
+// 投影缓存自动重算，既节省成本又保持 Append-Only 审计事实完整无损</code></pre></div>
+  <div class="code-tab-panel" data-panel="claude" hidden><pre><code class="language-ts">// Official CHANGELOG.md:10055, 10563 &amp; Reconstruction ch05/ch11
+// 1. Auto-Memory 首屏索引硬约束：~/.claude/projects/&lt;project&gt;/memory/MEMORY.md
+//    仅前 200 行或 25 KB 进入初始上下文，主题细节文件按需由模型读取；Git worktrees 共享目录
+// 2. 上下文缩减遵循由轻到重梯度：
+//    applyToolResultBudget -&gt; snip -&gt; microcompact (按 tool_use_id 精确驱逐并追踪 cache_deleted_input_tokens)
+//    -&gt; collapse -&gt; auto-compact (摘要替换)</code></pre></div>
+</div>
+
+        <hr />
+        <h2 id="tradeoffs-and-antipatterns">五、系统工程权衡与反模式警示</h2>
+        <aside class="callout callout-tradeoff">
+          <div class="callout-title">系统权衡：精确淘汰（Microcompact / Pruner）vs 一次性摘要（Auto-Compact）</div>
+          <div class="callout-body">
+            <p>传统全量摘要（Auto-Compact）不仅需要额外支付一次高耗时、高成本的摘要模型调用，还会永久丢失早期代码细节（例如精确的行号或报错堆栈），并且彻底重写历史前缀导致 KV-Cache 全盘失效。</p>
+            <p><strong>更优的工程分级</strong>：像 DeepSeek 的 <code>ToolResultPruner</code> 和 Claude 的 <code>microcompact</code> 一样，把「清理第 3 轮读过的 40KB 旧文件内容」与「重总结整个对话意图」分开——先用零 LLM 成本的确定性规则/逐项替换延迟触发大摘要的时机，只有当工作集确实逼近窗口上限时才做一次大压缩。</p>
+          </div>
+        </aside>
+
+        <aside class="callout callout-antipattern">
+          <div class="callout-title">反模式警示：压缩（Compaction）后直接物理覆写/截断原始会话文件</div>
+          <div class="callout-body">
+            <p>一旦在压缩时直接丢弃早期原始记录，工程师在排查「Agent 为什么在第 18 轮突然改错了配置」时就会陷入彻底盲区，也无法回到第 6 轮重新分叉探索另一条修复路径。<strong>Pi 的 JSONL 树 + <code>CompactionEntry</code> 检查点 + <code>ContextEditEntry</code> 逻辑遮蔽</strong>证明：把「磁盘存储（Append-Only Audit Log）」与「每次请求送给模型的视图投影（Session Projection）」分离，几乎是无代价的最佳实践。</p>
+          </div>
+        </aside>
+
+        <section class="learner-box" aria-label="学习者视角总结">
+  <div class="learner-box-header">
+    <h3 class="learner-box-title">学习者视角：重点掌握、直接复用与初期取舍</h3>
+  </div>
+  <div class="learner-grid">
+    <div class="learner-col learner-col--core">
+      <h4>必须吃透的核心不变量</h4>
+      <ul><li><strong>前缀字节级不可变是第一经济学</strong>：System Prompt、排序后的 Tools、<code>AGENTS.md</code> 全部锁定在头部；时间戳、动态文件数绝对不能插在前面。</li><li><strong>存储与视图分离</strong>：硬盘上永远 Append-Only 追加 JSONL，压缩（Compaction）只是往树里追加一个检查点，千万别覆写原始对话。</li></ul>
+    </div>
+    <div class="learner-col learner-col--reuse">
+      <h4>可直接搬进自建 Harness</h4>
+      <ul><li>直接复用 <strong>Pi 的树状 JSONL 结构（<code>{ id, parentId, kind }</code>）</strong>：不到 150 行代码即可同时拥有崩溃容错、原地分支尝试与无损压缩。</li><li>实现零 LLM 成本的 <code>ToolResultPruner</code>：先把早于 5 轮的巨型工具返回替换成短占位符，最后实在不够才调模型摘要。</li></ul>
+    </div>
+    <div class="learner-col learner-col--skip">
+      <h4>入门期可暂缓/跳过</h4>
+      <ul><li>初期 <strong>完全不需要上向量数据库（Vector DB / RAG）做对话记忆</strong>；结构化的 <code>AGENTS.md</code> + 200 行 <code>MEMORY.md</code> 索引配合 <code>read/grep</code> 精确度高得多、零运维成本。</li></ul>
+    </div>
+  </div>
+</section>
+        <h3 id="checklist">本章要点 Checklist</h3>
+        <ul>
+          <li><strong>绝不在 System Prompt 顶部放动态易变内容</strong>：把当前时间、动态工作目录列表或易变状态放到 User Message 尾部或独立 <code>context</code> 消息中，保住首部缓存命中。</li>
+          <li><strong>使用 JSONL Append-Only 树保存会话</strong>：以极低复杂度同时换取「抗损坏恢复」「随时回溯分叉」「无损逻辑压缩」三大能力。</li>
+          <li><strong>警惕图遍历与解析假设</strong>：像 Pi <code>buildSessionPath</code> 在人工编辑损坏的 JSONL 中若遇到环状 <code>parentId</code> 会陷入死循环——写入强约束与读取环检测同样重要。</li>
+        </ul>
+
+        <nav class="chapter-nav" aria-label="相邻章节">
+          <a href="./03-tools-and-execution.html" rel="prev">
+            <span class="chapter-nav-label">上一章</span>
+            <span class="chapter-nav-title">第 03 章：工具系统、执行调度与 CodeMode</span>
+          </a>
+          <a href="./05-skills-and-plugins.html" rel="next">
+            <span class="chapter-nav-label">下一章</span>
+            <span class="chapter-nav-title">第 05 章：Skills 渐进式披露与插件化架构</span>
+          </a>
+        </nav>
+      </article>
+    </main>
+
+    <aside class="toc-panel">
+      <nav aria-labelledby="toc-heading">
+        <p class="toc-heading" id="toc-heading">本页目录</p>
+        <ul class="toc-list" id="toc-list">
+        <li class="toc-level-2"><a href="#context-thesis">一、核心命题：上下文工程的本质是「KV-Cache 经济学」与「抗衰减内存管理」</a></li>
+        <li class="toc-level-2"><a href="#context-engineering">二、设计思想演化：从 Prompt Engineering 到 Context Engineering</a></li>
+        <li class="toc-level-2"><a href="#per-system-memory-flowcharts">四大系统会话投影与压缩流程图（Mermaid）</a></li>
+        <li class="toc-level-2"><a href="#source-analysis">三、四大系统上下文、会话与记忆源码解剖</a></li>
+        <li class="toc-level-3"><a href="#pi-session-tree">1. Pi：JSONL 树状会话、declareToolChanges 与缓存预热经济学</a></li>
+        <li class="toc-level-3"><a href="#codex-rollout-memory">2. OpenAI Codex：Rollout 重建、AGENTS.md 发现链与两阶段提取记忆</a></li>
+        <li class="toc-level-3"><a href="#deepseek-session-projection">3. DeepSeek Harness：Session.deriveMessages() 增量投影与微修剪插件</a></li>
+        <li class="toc-level-3"><a href="#claude-memory-compaction">4. Claude Code：5 级缩减管线、CLAUDE.md 与 MEMORY.md 按需索引</a></li>
+        <li class="toc-level-2"><a href="#context-mechanisms">四、四大系统上下文与记忆机制对照</a></li>
+        <li class="toc-level-2"><a href="#tradeoffs-and-antipatterns">五、系统工程权衡与反模式警示</a></li>
+        <li class="toc-level-3"><a href="#checklist">本章要点 Checklist</a></li>
+      </ul>
+      </nav>
+    </aside>
+  </div>
+</body>
+</html>
