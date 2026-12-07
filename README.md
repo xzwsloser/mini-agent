@@ -2,7 +2,8 @@
 
 零外部依赖的 **Coding Agent Harness 教学实现（~700 行 TypeScript）** 与配套的 **11 章 Agent 架构深潜中文学习手册（GitHub Pages）**。
 
-- **在线阅读架构手册**：<https://xzwsloser.github.io/mini-agent/>
+- **全新交互式学院 & Pi 源码阅读器**：<https://xzwsloser.github.io/mini-agent/pi-academy/>
+- **在线阅读架构手册（11 章）**：<https://xzwsloser.github.io/mini-agent/>
 - **核心实战章（第 11 章）**：<https://xzwsloser.github.io/mini-agent/chapters/11-build-your-own-coding-agent.html>
 
 ## 为什么构建 `mini-agent`

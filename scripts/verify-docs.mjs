@@ -160,6 +160,35 @@ if (imageCount === 0) {
   errors.push("docs/assets/images is empty or missing");
 }
 
+// 6. Verify pi-academy interactive sub-site & static source shards
+const academyFiles = [
+  "pi-academy/index.html",
+  "pi-academy/assets/styles.css",
+  "pi-academy/assets/academy.js",
+  "pi-academy/assets/vendor/highlight.min.js",
+  "pi-academy/data/pi-source-bundle.js",
+  "pi-academy/data/codex-dialogue.js",
+  "pi-academy/data/curriculum-data.js",
+  "pi-academy/assets/images/gpt/gpt-01-harness-os.png",
+  "pi-academy/assets/images/gpt/gpt-02-context-iceberg.png",
+  "pi-academy/assets/images/gpt/gpt-03-single-vs-multi.png",
+  "pi-academy/assets/images/gpt/gpt-04-durable-timeline.png",
+  "pi-academy/assets/images/gpt/gpt-05-dual-loop.png",
+  "pi-academy/assets/images/nanobanana/nb-02-transcript-delta.jpg",
+  "pi-academy/assets/images/nanobanana/nb-03-aci-codemode.jpg",
+  "pi-academy/assets/images/nanobanana/nb-04-session-dag.jpg",
+];
+for (const af of academyFiles) {
+  assertFile(af);
+}
+const academyHtmlPath = path.join(docsRoot, "pi-academy/index.html");
+if (fs.existsSync(academyHtmlPath)) {
+  const academyHtml = fs.readFileSync(academyHtmlPath, "utf8");
+  if (/file:\/\/\/(home|Users|tmp|etc|var)\//.test(academyHtml)) {
+    errors.push("pi-academy/index.html: contains local file:/// path leak");
+  }
+}
+
 if (errors.length > 0) {
   console.error("Docs verification failed:");
   for (const err of errors) {
