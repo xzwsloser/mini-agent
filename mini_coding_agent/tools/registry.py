@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Callable
+from typing import Any
 
+from ..permissions import ApprovalRequest, inspect_shell, request_approval
+from ..sandbox import SandboxManager
 from ..types import Tool, ToolCall, ToolMessage, ToolResult
+from .bash import run_bash_command
 from .common import (
     DEFAULT_MAX_BYTES,
     DEFAULT_MAX_LINES,
+    file_mutation_lock,
     format_size,
     truncate_head,
     truncate_tail,
@@ -96,7 +101,7 @@ class ToolExecutor:
     """
     工具执行调度器（对应 Tool Use 架构图左侧流程）：
     1. 判断本批 tool_calls 是否存在只能串行调用的工具 -> 决定串行或并行执行；
-    2. 单工具管线：校验参数 -> 工具执行 -> 结果后处理（Pi 风格双上限截断）；
+    2. 单工具管线：校验参数 -> 权限判定 -> 工具执行 -> 结果截断；
     3. 无论串行还是并行，最终严格按原始 tool_calls 顺序返回 1:1 配对的 ToolMessage。
     """
 
@@ -106,11 +111,14 @@ class ToolExecutor:
         max_lines: int = DEFAULT_MAX_LINES,
         max_bytes: int = DEFAULT_MAX_BYTES,
         max_workers: int = 4,
+        sandbox: SandboxManager | None = None,
     ) -> None:
         self.registry = registry
         self.max_lines = max_lines
         self.max_bytes = max_bytes
         self.max_workers = max_workers
+        self.sandbox = sandbox
+        self.on_approval: Callable[[ApprovalRequest], None] | None = None
 
     def should_run_sequential(self, tool_calls: list[ToolCall]) -> bool:
         """本批存在任意 sequential 工具（或仅单个调用）时走串行路径。"""
@@ -207,7 +215,7 @@ class ToolExecutor:
         # 1. 参数解析与校验
         try:
             args = tc.parse_arguments()
-        except Exception as exc:
+        except ValueError as exc:
             return ToolMessage(
                 tool_call_id=tc.id,
                 name=tc.name,
@@ -226,15 +234,13 @@ class ToolExecutor:
 
         # 2. 工具执行
         try:
-            result = tool.handler(args)
-        except Exception as exc:
+            result = self._execute_tool(tool, args, abort_event)
+            result = self._post_process(tool, result)
+        except Exception as exc:  # noqa: BLE001 — preserve a result for every tool call.
             result = ToolResult(
                 content=f"错误：工具 '{tc.name}' 执行异常：{exc}",
                 is_error=True,
             )
-
-        # 3. 结果后处理（按工具策略执行 Pi 风格双上限截断）
-        result = self._post_process(tool, result)
 
         return ToolMessage(
             tool_call_id=tc.id,
@@ -242,6 +248,39 @@ class ToolExecutor:
             content=result.content,
             is_error=result.is_error,
             terminate=result.terminate,
+        )
+
+    def _execute_tool(
+        self, tool: Tool, args: dict[str, Any], abort_event: threading.Event | None,
+    ) -> ToolResult:
+        sandbox = self.sandbox
+        if sandbox is None:
+            return tool.handler(args)
+        if tool.name in {"read", "write", "edit"}:
+            target = sandbox.file_target(tool.name, args["path"])
+            file_args = {**args, "path": str(target)}
+            if tool.name == "read":
+                return sandbox.run_file_tool(tool.name, file_args)
+            with file_mutation_lock(target):
+                return sandbox.run_file_tool(tool.name, file_args)
+        if tool.name != "bash":
+            return ToolResult(content="工具没有配置沙箱执行方式。", is_error=True)
+
+        command = args["command"]
+        decision = inspect_shell(command, sandbox.workdir, sandbox.writable, args.get("network") is True)
+        if decision.action == "deny":
+            return ToolResult(content=f"权限拒绝：{decision.reason}", is_error=True)
+        if decision.action == "ask":
+            if self.on_approval is None:
+                return ToolResult(content="工具需要审批，当前没有交互式审批入口。", is_error=True)
+            response = request_approval(command, sandbox.workdir, decision, self.on_approval, abort_event)
+            if response != "approved":
+                reason = {"cancelled": "已取消", "timeout": "等待超时", "denied": "用户拒绝"}
+                return ToolResult(content=f"工具审批未通过：{reason.get(response, response)}。", is_error=True)
+        if abort_event is not None and abort_event.is_set():
+            return ToolResult(content="工具未执行：当前运行已被中止。", is_error=True)
+        return run_bash_command(
+            args, lambda value, timeout: sandbox.run_shell(value, timeout, network=decision.network),
         )
 
     def _post_process(self, tool: Tool, result: ToolResult) -> ToolResult:
@@ -255,6 +294,7 @@ class ToolExecutor:
                 max_lines=self.max_lines,
                 max_bytes=self.max_bytes,
                 spill_to_temp=True,
+                spill_dir=self.sandbox.scratch if self.sandbox else None,
             )
             if not tr.truncated:
                 return result

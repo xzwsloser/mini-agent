@@ -5,12 +5,14 @@ from __future__ import annotations
 import curses
 import locale
 import queue
+import select
 import sys
 import threading
 import unicodedata
 from dataclasses import dataclass
 
 from .loop import AgentLoop
+from .permissions import ApprovalRequest
 from .types import AgentEvent
 
 
@@ -79,7 +81,11 @@ class MiniTUI:
         self.scroll_offset = 0  # 0 表示自动贴底，>0 表示向上回滚行数
         self.worker_thread: threading.Thread | None = None
         self.running_ui = True
+        self.approval: ApprovalRequest | None = None
         self.agent.subscribe(self.event_queue.put)
+        self.agent.executor.on_approval = lambda request: self.event_queue.put(
+            AgentEvent("approval_requested", {"request": request})
+        )
 
     def _append_stream(self, kind: str, prefix: str, delta: str) -> None:
         if self.blocks and self.blocks[-1].kind == kind:
@@ -145,7 +151,16 @@ class MiniTUI:
             elif t == "error":
                 self.blocks.append(DisplayBlock("error", f"[错误] {d.get('message', '')}"))
             elif t == "agent_end":
+                self.approval = None
                 self.blocks.append(DisplayBlock("system", f"=== 本次运行结束（共 {d['turns']} 轮） ==="))
+            elif t == "approval_requested":
+                request = d["request"]
+                self.approval = request
+                self.scroll_offset = 0
+                self.blocks.append(DisplayBlock(
+                    "system", f"[工具审批 #{request.id}]\n{request.description}\n"
+                    f"输入 /approve {request.id} 允许本次，或 /deny {request.id} 拒绝。",
+                ))
 
         return changed
 
@@ -170,6 +185,18 @@ class MiniTUI:
         if text == "/abort":
             self.agent.abort()
             self.blocks.append(DisplayBlock("error", "[指令] 已发送中止信号..."))
+            return
+
+        action, _, request_id = text.partition(" ")
+        if action in ("/approve", "/deny"):
+            request = self.approval
+            if request and request_id.strip() == str(request.id):
+                response = "approved" if action == "/approve" else "denied"
+                if request.respond(response):
+                    self.approval = None
+                    self.blocks.append(DisplayBlock("system", f"[审批 #{request.id}] 已提交决定。"))
+                    return
+            self.blocks.append(DisplayBlock("error", "没有匹配的待审批请求。"))
             return
 
         if text == "/clear":
@@ -344,13 +371,29 @@ def run_plain(agent: AgentLoop, single_prompt: str | None = None) -> None:
     """纯标准输入输出模式：便于单次测试、管道运行或不支持 curses 的终端调试。"""
     current_stream = {"kind": None}
 
+    def approve_in_terminal(request: ApprovalRequest) -> None:
+        print(f"\n[工具审批 #{request.id}]\n{request.description}\n允许本次？[y/N] ", end="", flush=True)
+        try:
+            ready, _, _ = select.select([sys.stdin], [], [], request.remaining)
+            if ready:
+                answer = sys.stdin.readline().strip().lower()
+                request.respond("approved" if answer in {"y", "yes"} else "denied")
+            else:
+                print("\n[审批超时]", flush=True)
+        except (KeyboardInterrupt, OSError, ValueError):
+            request.respond("cancelled")
+            agent.abort()
+
+    if sys.stdin.isatty() and sys.stdout.isatty():
+        agent.executor.on_approval = approve_in_terminal
+
     def on_event(event: AgentEvent) -> None:
         t = event.type
         d = event.data
 
         def _finish_stream() -> None:
             if current_stream["kind"] is not None:
-                print("", flush=True)
+                print(flush=True)
                 current_stream["kind"] = None
 
         if t == "reasoning_delta":

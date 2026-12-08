@@ -9,7 +9,8 @@ from pathlib import Path
 
 from .llm import OpenAILLMClient
 from .loop import AgentLoop
-from .tools import ToolRegistry, create_default_tools
+from .sandbox import SandboxManager
+from .tools import ToolExecutor, ToolRegistry, create_default_tools
 from .ui import run_ui
 
 
@@ -35,7 +36,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--no-thinking", action="store_true", help="关闭 DeepSeek 思考模式")
     parser.add_argument("--plain", action="store_true", help="使用纯终端模式（不启动 curses TUI）")
     parser.add_argument("--prompt", default=None, help="单次执行模式：直接运行一条指令后退出")
-    parser.add_argument("--workdir", default=None, help="bash 工具的工作目录（默认当前目录）")
+    parser.add_argument("--workdir", default=None, help="工具沙箱的可读写工作目录（默认当前目录）")
+    parser.add_argument("--read-only", action="append", default=[], help="为工具沙箱增加只读目录，可重复")
     parser.add_argument("--max-turns", type=int, default=20, help="单次运行最大迭代轮数（默认 20）")
     return parser.parse_args()
 
@@ -67,10 +69,20 @@ def main() -> None:
         model=model,
         enable_thinking=enable_thinking,
     )
-    tools = ToolRegistry(create_default_tools(workdir=args.workdir))
-    agent = AgentLoop(llm=llm, tools=tools, max_turns=args.max_turns)
+    try:
+        sandbox = SandboxManager(
+            args.workdir or Path.cwd(), args.read_only,
+            private_files=(pkg_dir / ".env", pkg_dir.parent / ".env"),
+        )
+    except (OSError, ValueError, RuntimeError) as exc:
+        print(f"无法配置工具沙箱：{exc}", file=sys.stderr)
+        sys.exit(1)
 
-    run_ui(agent, model_name=model, plain=args.plain, prompt=args.prompt)
+    with sandbox:
+        tools = ToolRegistry(create_default_tools(workdir=sandbox.workdir))
+        executor = ToolExecutor(tools, sandbox=sandbox)
+        agent = AgentLoop(llm=llm, tools=tools, executor=executor, max_turns=args.max_turns)
+        run_ui(agent, model_name=model, plain=args.plain, prompt=args.prompt)
 
 
 if __name__ == "__main__":

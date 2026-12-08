@@ -5,10 +5,10 @@ from __future__ import annotations
 import os
 import tempfile
 import threading
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterator
 
 # 参考 Pi Agent 默认双上限：2000 行 / 50KB，先触发哪条按哪条截断
 DEFAULT_MAX_LINES = 2000
@@ -139,6 +139,7 @@ def truncate_tail(
     max_lines: int = DEFAULT_MAX_LINES,
     max_bytes: int = DEFAULT_MAX_BYTES,
     spill_to_temp: bool = True,
+    spill_dir: Path | None = None,
 ) -> TruncationResult:
     """
     尾部截断（保留末尾 N 行/字节，适用于 bash 等命令日志）：
@@ -190,6 +191,7 @@ def truncate_tail(
             encoding="utf-8",
             prefix="mini-agent-tool-",
             suffix=".log",
+            dir=spill_dir,
             delete=False,
         ) as fp:
             fp.write(text)
