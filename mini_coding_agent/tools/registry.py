@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
+from dataclasses import replace
+from functools import partial
+from pathlib import Path
 from typing import Any
 
+from ..hooks import HookRegistry, PostToolUse, PreToolUse
 from ..permissions import ApprovalRequest, inspect_shell, request_approval
 from ..sandbox import SandboxManager
 from ..types import Tool, ToolCall, ToolMessage, ToolResult
@@ -21,6 +27,7 @@ from .common import (
 )
 
 EventEmitter = Callable[..., None]
+logger = logging.getLogger(__name__)
 
 _JSON_TYPE_MAP: dict[str, tuple[type, ...]] = {
     "string": (str,),
@@ -112,12 +119,14 @@ class ToolExecutor:
         max_bytes: int = DEFAULT_MAX_BYTES,
         max_workers: int = 4,
         sandbox: SandboxManager | None = None,
+        hooks: HookRegistry | None = None,
     ) -> None:
         self.registry = registry
         self.max_lines = max_lines
         self.max_bytes = max_bytes
         self.max_workers = max_workers
         self.sandbox = sandbox
+        self.hooks = hooks if hooks is not None else HookRegistry()
         self.on_approval: Callable[[ApprovalRequest], None] | None = None
 
     def should_run_sequential(self, tool_calls: list[ToolCall]) -> bool:
@@ -194,7 +203,7 @@ class ToolExecutor:
         tc: ToolCall,
         abort_event: threading.Event | None,
     ) -> ToolMessage:
-        """单工具三段式管线：参数校验 -> 工具执行 -> 截断后处理。"""
+        """参数校验、前置 hook、权限判定、执行、后置 hook 与截断。"""
         if abort_event and abort_event.is_set():
             return ToolMessage(
                 tool_call_id=tc.id,
@@ -232,15 +241,21 @@ class ToolExecutor:
                 is_error=True,
             )
 
-        # 2. 工具执行
         try:
-            result = self._execute_tool(tool, args, abort_event)
+            rejection = self._run_pre_tool_hooks(tc, args)
+            if rejection is not None:
+                result = ToolResult(content=rejection, is_error=True)
+            else:
+                execution = self._prepare_execution(tool, args, abort_event)
+                if isinstance(execution, ToolResult):
+                    result = execution
+                elif abort_event is not None and abort_event.is_set():
+                    result = ToolResult(content="工具未执行：当前运行已被中止。", is_error=True)
+                else:
+                    result = self._run_tool(tc, execution)
             result = self._post_process(tool, result)
         except Exception as exc:  # noqa: BLE001 — preserve a result for every tool call.
-            result = ToolResult(
-                content=f"错误：工具 '{tc.name}' 执行异常：{exc}",
-                is_error=True,
-            )
+            result = ToolResult(content=f"错误：工具 '{tc.name}' 执行异常：{exc}", is_error=True)
 
         return ToolMessage(
             tool_call_id=tc.id,
@@ -250,19 +265,53 @@ class ToolExecutor:
             terminate=result.terminate,
         )
 
-    def _execute_tool(
+    def _run_pre_tool_hooks(self, tc: ToolCall, args: dict[str, Any]) -> str | None:
+        for name, callback in self.hooks.pre_tool_use.snapshot():
+            try:
+                reason = callback(PreToolUse(tool_call_id=tc.id, name=tc.name, args=deepcopy(args)))
+                if reason is not None:
+                    if not isinstance(reason, str) or not reason.strip():
+                        raise TypeError("PreToolUse 应返回非空拒绝原因或 None。")
+                    return f"PreToolUse 拒绝执行：{reason}"
+            except Exception:
+                logger.exception("PreToolUse hook '%s' failed", name)
+                return f"PreToolUse '{name}' 执行失败，工具未运行。"
+        return None
+
+    def _run_tool(self, tc: ToolCall, execute: Callable[[], ToolResult]) -> ToolResult:
+        try:
+            result = execute()
+        except Exception as exc:  # noqa: BLE001 — tool exceptions are tool results.
+            result = ToolResult(content=f"错误：工具 '{tc.name}' 执行异常：{exc}", is_error=True)
+
+        content = result.content
+        for name, callback in self.hooks.post_tool_use.snapshot():
+            event = PostToolUse(tool_call_id=tc.id, name=tc.name, content=content, is_error=result.is_error)
+            try:
+                updated = callback(event)
+                if updated is not None:
+                    if not isinstance(updated, str):
+                        raise TypeError("PostToolUse 应返回字符串或 None。")
+                    content = updated
+            except Exception:
+                logger.exception("PostToolUse hook '%s' failed", name)
+        if content == result.content:
+            return result
+        details = {key: value for key, value in result.details.items() if key != "truncated"}
+        return replace(result, content=content, details=details)
+
+    def _prepare_execution(
         self, tool: Tool, args: dict[str, Any], abort_event: threading.Event | None,
-    ) -> ToolResult:
+    ) -> Callable[[], ToolResult] | ToolResult:
         sandbox = self.sandbox
         if sandbox is None:
-            return tool.handler(args)
+            return partial(tool.handler, args)
         if tool.name in {"read", "write", "edit"}:
             target = sandbox.file_target(tool.name, args["path"])
             file_args = {**args, "path": str(target)}
             if tool.name == "read":
-                return sandbox.run_file_tool(tool.name, file_args)
-            with file_mutation_lock(target):
-                return sandbox.run_file_tool(tool.name, file_args)
+                return partial(sandbox.run_file_tool, tool.name, file_args)
+            return partial(self._mutate_file, sandbox, tool.name, file_args, target)
         if tool.name != "bash":
             return ToolResult(content="工具没有配置沙箱执行方式。", is_error=True)
 
@@ -277,11 +326,15 @@ class ToolExecutor:
             if response != "approved":
                 reason = {"cancelled": "已取消", "timeout": "等待超时", "denied": "用户拒绝"}
                 return ToolResult(content=f"工具审批未通过：{reason.get(response, response)}。", is_error=True)
-        if abort_event is not None and abort_event.is_set():
-            return ToolResult(content="工具未执行：当前运行已被中止。", is_error=True)
-        return run_bash_command(
-            args, lambda value, timeout: sandbox.run_shell(value, timeout, network=decision.network),
+        return partial(
+            run_bash_command, args,
+            lambda value, timeout: sandbox.run_shell(value, timeout, network=decision.network),
         )
+
+    @staticmethod
+    def _mutate_file(sandbox: SandboxManager, name: str, args: dict[str, Any], target: Path) -> ToolResult:
+        with file_mutation_lock(target):
+            return sandbox.run_file_tool(name, args)
 
     def _post_process(self, tool: Tool, result: ToolResult) -> ToolResult:
         """对工具输出执行统一截断保护（若工具内部已自行处理截断则跳过）。"""

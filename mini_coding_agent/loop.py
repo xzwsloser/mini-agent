@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import json
+import logging
 import threading
 from collections import deque
-from typing import Any, Callable
+from collections.abc import Callable
+from dataclasses import replace
+from typing import Any
 
+from .hooks import HookRegistry, Stop, StopStatus, UserPromptSubmit
 from .llm import LLMClient
 from .tools import ToolExecutor, ToolRegistry
 from .types import (
@@ -20,6 +24,7 @@ from .types import (
 )
 
 EventListener = Callable[[AgentEvent], None]
+logger = logging.getLogger(__name__)
 
 DEFAULT_SYSTEM_PROMPT = (
     "你是一个简洁、务实的 Coding Agent。\n"
@@ -115,10 +120,14 @@ class AgentLoop:
         max_turns: int = 20,
         queue_mode: str = "one-at-a-time",
         executor: ToolExecutor | None = None,
+        hooks: HookRegistry | None = None,
     ) -> None:
         self.llm = llm
         self.tools = tools
-        self.executor = executor or ToolExecutor(tools)
+        if executor is not None and hooks is not None and executor.hooks is not hooks:
+            raise ValueError("AgentLoop 和 ToolExecutor 必须共享同一个 HookRegistry。")
+        self.executor = executor or ToolExecutor(tools, hooks=hooks)
+        self.hooks = self.executor.hooks
         self.max_turns = max_turns
         self._base_system_prompt = system_prompt
         self.context = SessionContext(messages=self._build_initial_messages(system_prompt))
@@ -169,14 +178,42 @@ class AgentLoop:
         prompt = self._base_system_prompt if system_prompt is None else system_prompt
         self.context = SessionContext(messages=self._build_initial_messages(prompt))
 
+    def _with_prompt_context(self, message: UserMessage) -> UserMessage:
+        event = UserPromptSubmit(prompt=message.content, source=message.source)
+        additions: list[str] = []
+        for name, callback in self.hooks.user_prompt_submit.snapshot():
+            try:
+                context = callback(event)
+                if context is not None:
+                    if not isinstance(context, str):
+                        raise TypeError("UserPromptSubmit 应返回字符串或 None。")
+                    if context.strip():
+                        additions.append(context)
+            except Exception:
+                logger.exception("UserPromptSubmit hook '%s' failed", name)
+        if not additions:
+            return message
+        content = "\n\n".join([message.content, "[附加上下文]\n" + "\n\n".join(additions)])
+        return replace(message, content=content)
+
+    def _run_stop_hooks(self, event: Stop) -> None:
+        for name, callback in self.hooks.stop.snapshot():
+            try:
+                callback(event)
+            except Exception:
+                logger.exception("Stop hook '%s' failed", name)
+
     def run(self, user_query: str) -> list[AIMessage]:
         """执行一次完整的 Agent Loop（支持在运行期间动态插入 Steering / FollowUp）。"""
         with self._run_lock:
+            if self._running:
+                raise RuntimeError("AgentLoop 已在运行，请使用 steer() 或 follow_up() 投递消息。")
             self._running = True
             self._abort_event.clear()
 
         assistant_outputs: list[AIMessage] = []
         turns_executed = 0
+        status: StopStatus = "error"
 
         try:
             self._emit("agent_start", query=user_query)
@@ -194,10 +231,12 @@ class AgentLoop:
                 # ===== 内层循环：负责工具调用闭环与 Steering 战术纠偏 =====
                 while has_more_tool_calls or pending_messages:
                     if self._abort_event.is_set():
+                        status = "aborted"
                         self._emit("aborted", reason="用户中止了当前运行")
                         return assistant_outputs
 
                     if turns_executed >= self.max_turns:
+                        status = "max_turns"
                         msg = f"已达到最大迭代轮数上限（max_turns={self.max_turns}），自动终止。"
                         self._emit("error", message=msg)
                         return assistant_outputs
@@ -216,12 +255,17 @@ class AgentLoop:
 
                     # 2. 将本轮待处理的用户 / Steering / FollowUp 消息追加进上下文
                     for msg in pending_messages:
-                        self.context.append(msg)
+                        self.context.append(self._with_prompt_context(msg))
                         if msg.source == "steering":
                             self._emit("steering_injected", text=msg.content)
                         elif msg.source == "followup":
                             self._emit("followup_injected", text=msg.content)
                     pending_messages = []
+
+                    if self._abort_event.is_set():
+                        status = "aborted"
+                        self._emit("aborted", reason="用户中止了当前运行")
+                        return assistant_outputs
 
                     # 3. 构造 OpenAI 协议请求并流式调用 LLM
                     openai_messages = self.context.to_openai_messages()
@@ -239,6 +283,7 @@ class AgentLoop:
 
                     # 4. 处理异常或用户中止
                     if ai_msg.finish_reason in ("error", "aborted"):
+                        status = "aborted" if ai_msg.finish_reason == "aborted" else "error"
                         self._emit(
                             "error" if ai_msg.finish_reason == "error" else "aborted",
                             message=ai_msg.error or ai_msg.finish_reason,
@@ -286,11 +331,20 @@ class AgentLoop:
 
                 break
 
+            status = "aborted" if self._abort_event.is_set() else "completed"
+            if status == "aborted":
+                self._emit("aborted", reason="用户中止了当前运行")
             return assistant_outputs
+        except KeyboardInterrupt:
+            status = "aborted"
+            raise
         finally:
-            with self._run_lock:
-                self._running = False
-            self._emit("agent_end", turns=turns_executed)
+            try:
+                self._run_stop_hooks(Stop(query=user_query, turns=turns_executed, status=status))
+            finally:
+                with self._run_lock:
+                    self._running = False
+                self._emit("agent_end", turns=turns_executed)
 
     def _fail_truncated_tool_calls(self, tool_calls: list[ToolCall]) -> list[ToolMessage]:
         """当模型输出因 length 截断时，整批拒执并回填 1:1 配对的错误 ToolMessage。"""
