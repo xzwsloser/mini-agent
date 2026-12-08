@@ -1,4 +1,4 @@
-"""极简工具注册表与初版验证工具（bash）。"""
+"""bash 工具：在工作目录执行 shell 命令（串行执行 + 尾部截断并落盘）。"""
 
 from __future__ import annotations
 
@@ -6,24 +6,13 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from .types import Tool, ToolResult
+from ..types import Tool, ToolResult
 
-MAX_OUTPUT_CHARS = 12_000
 DEFAULT_TIMEOUT_SECONDS = 30
 
 
-def _truncate_output(text: str, limit: int = MAX_OUTPUT_CHARS) -> str:
-    """对过长的命令行输出做头尾截断，避免撑爆模型上下文。"""
-    if len(text) <= limit:
-        return text
-    head_len = limit // 2
-    tail_len = limit - head_len
-    omitted = len(text) - limit
-    return f"{text[:head_len]}\n\n... [已截断 {omitted} 个字符] ...\n\n{text[-tail_len:]}"
-
-
 def create_bash_tool(workdir: str | Path | None = None) -> Tool:
-    """创建一个简易 bash 工具，用于验证 Agent Loop 的完整工具闭环。"""
+    """创建 bash 工具（长输出由 ToolExecutor 按尾部截断并转储临时文件）。"""
     cwd = str(Path(workdir).resolve()) if workdir else str(Path.cwd())
 
     def run_bash(args: dict[str, Any]) -> ToolResult:
@@ -58,16 +47,14 @@ def create_bash_tool(workdir: str | Path | None = None) -> Tool:
             parts.append(f"[stderr]\n{completed.stderr.rstrip()}")
 
         output = "\n".join(parts) if parts else "(无输出)"
-        output = _truncate_output(output)
-        header = f"exit_code={completed.returncode}"
         return ToolResult(
-            content=f"{header}\n{output}",
+            content=f"exit_code={completed.returncode}\n{output}",
             is_error=completed.returncode != 0,
         )
 
     return Tool(
         name="bash",
-        description="在当前工作目录执行 shell 命令（例如 ls、cat、pwd、python 等），返回退出码与输出。",
+        description="在当前工作目录执行 shell 命令（如运行测试、git、ls、python 等），返回退出码与输出。",
         parameters={
             "type": "object",
             "properties": {
@@ -83,28 +70,7 @@ def create_bash_tool(workdir: str | Path | None = None) -> Tool:
             "required": ["command"],
         },
         handler=run_bash,
+        execution_mode="sequential",
+        truncate_strategy="tail",
+        prompt_guideline="用于运行命令、测试或搜索；读/写/改文件请优先使用 read、write、edit。",
     )
-
-
-class ToolRegistry:
-    """工具注册表：按名称确定性排序导出 Schema，保护 KV-Cache 前缀稳定。"""
-
-    def __init__(self, tools: list[Tool] | None = None) -> None:
-        self._tools: dict[str, Tool] = {}
-        for tool in tools or []:
-            self.register(tool)
-
-    def register(self, tool: Tool) -> None:
-        self._tools[tool.name] = tool
-
-    def unregister(self, name: str) -> None:
-        self._tools.pop(name, None)
-
-    def get(self, name: str) -> Tool | None:
-        return self._tools.get(name)
-
-    def list_tools(self) -> list[Tool]:
-        return [self._tools[name] for name in sorted(self._tools)]
-
-    def to_openai_schemas(self) -> list[dict[str, Any]]:
-        return [tool.to_openai_schema() for tool in self.list_tools()]

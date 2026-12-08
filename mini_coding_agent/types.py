@@ -95,16 +95,20 @@ class ToolResult:
     content: str
     is_error: bool = False
     terminate: bool = False
+    details: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
 class Tool:
-    """工具定义：声明给模型的 JSON Schema + 本地执行函数。"""
+    """工具定义：声明给模型的 JSON Schema、执行属性与本地处理函数。"""
 
     name: str
     description: str
     parameters: dict[str, Any]
     handler: Callable[[dict[str, Any]], ToolResult]
+    execution_mode: str = "parallel"  # "parallel" | "sequential"
+    truncate_strategy: str = "head"  # "head" | "tail" | "none"
+    prompt_guideline: str = ""
 
     def to_openai_schema(self) -> dict[str, Any]:
         """导出为标准 OpenAI Function Tool Schema。"""

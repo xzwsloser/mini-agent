@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .llm import OpenAILLMClient
 from .loop import AgentLoop
-from .tools import ToolRegistry, create_bash_tool
+from .tools import ToolRegistry, create_default_tools
 from .ui import run_ui
 
 
@@ -67,7 +67,7 @@ def main() -> None:
         model=model,
         enable_thinking=enable_thinking,
     )
-    tools = ToolRegistry([create_bash_tool(workdir=args.workdir)])
+    tools = ToolRegistry(create_default_tools(workdir=args.workdir))
     agent = AgentLoop(llm=llm, tools=tools, max_turns=args.max_turns)
 
     run_ui(agent, model_name=model, plain=args.plain, prompt=args.prompt)

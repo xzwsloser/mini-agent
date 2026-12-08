@@ -8,7 +8,7 @@ from collections import deque
 from typing import Any, Callable
 
 from .llm import LLMClient
-from .tools import ToolRegistry
+from .tools import ToolExecutor, ToolRegistry
 from .types import (
     AgentEvent,
     AIMessage,
@@ -16,7 +16,6 @@ from .types import (
     SystemMessage,
     ToolCall,
     ToolMessage,
-    ToolResult,
     UserMessage,
 )
 
@@ -115,19 +114,27 @@ class AgentLoop:
         system_prompt: str = DEFAULT_SYSTEM_PROMPT,
         max_turns: int = 20,
         queue_mode: str = "one-at-a-time",
+        executor: ToolExecutor | None = None,
     ) -> None:
         self.llm = llm
         self.tools = tools
+        self.executor = executor or ToolExecutor(tools)
         self.max_turns = max_turns
-        self.context = SessionContext(
-            messages=[SystemMessage(content=system_prompt)] if system_prompt else []
-        )
+        self._base_system_prompt = system_prompt
+        self.context = SessionContext(messages=self._build_initial_messages(system_prompt))
         self.steering_queue = PendingMessageQueue(mode=queue_mode)
         self.followup_queue = PendingMessageQueue(mode=queue_mode)
         self._listeners: list[EventListener] = []
         self._abort_event = threading.Event()
         self._running = False
         self._run_lock = threading.Lock()
+
+    def _build_initial_messages(self, system_prompt: str) -> list[SystemMessage]:
+        if not system_prompt:
+            return []
+        guidelines = self.tools.build_prompt_guidelines()
+        full_prompt = f"{system_prompt}\n\n可用工具使用规范：\n{guidelines}" if guidelines else system_prompt
+        return [SystemMessage(content=full_prompt)]
 
     @property
     def is_running(self) -> bool:
@@ -155,13 +162,12 @@ class AgentLoop:
         """请求中止当前正在执行的 LLM 流或后续工具执行。"""
         self._abort_event.set()
 
-    def reset(self, system_prompt: str = DEFAULT_SYSTEM_PROMPT) -> None:
+    def reset(self, system_prompt: str | None = None) -> None:
         """清空对话历史与队列（仅在空闲时调用）。"""
         self.steering_queue.clear()
         self.followup_queue.clear()
-        self.context = SessionContext(
-            messages=[SystemMessage(content=system_prompt)] if system_prompt else []
-        )
+        prompt = self._base_system_prompt if system_prompt is None else system_prompt
+        self.context = SessionContext(messages=self._build_initial_messages(prompt))
 
     def run(self, user_query: str) -> list[AIMessage]:
         """执行一次完整的 Agent Loop（支持在运行期间动态插入 Steering / FollowUp）。"""
@@ -307,44 +313,9 @@ class AgentLoop:
         return results
 
     def _execute_tool_calls(self, tool_calls: list[ToolCall]) -> list[ToolMessage]:
-        """按顺序执行本轮全部 tool_calls，保证每个调用 1:1 产出 ToolMessage。"""
-        results: list[ToolMessage] = []
-        for tc in tool_calls:
-            self._emit("tool_start", tool_call_id=tc.id, name=tc.name, arguments=tc.arguments_raw)
-
-            if self._abort_event.is_set():
-                result = ToolResult(content="工具未执行：当前运行已被中止。", is_error=True)
-            else:
-                result = self._run_single_tool(tc)
-
-            tm = ToolMessage(
-                tool_call_id=tc.id,
-                name=tc.name,
-                content=result.content,
-                is_error=result.is_error,
-                terminate=result.terminate,
-            )
-            self._emit(
-                "tool_end",
-                tool_call_id=tc.id,
-                name=tc.name,
-                content=tm.content,
-                is_error=tm.is_error,
-            )
-            results.append(tm)
-        return results
-
-    def _run_single_tool(self, tool_call: ToolCall) -> ToolResult:
-        tool = self.tools.get(tool_call.name)
-        if tool is None:
-            return ToolResult(content=f"错误：未找到名为 '{tool_call.name}' 的工具。", is_error=True)
-
-        try:
-            args = tool_call.parse_arguments()
-        except Exception as exc:
-            return ToolResult(content=f"错误：解析工具参数 JSON 失败：{exc}", is_error=True)
-
-        try:
-            return tool.handler(args)
-        except Exception as exc:
-            return ToolResult(content=f"错误：工具 '{tool_call.name}' 执行异常：{exc}", is_error=True)
+        """委托给 ToolExecutor 按串/并行规则执行整批调用并执行后处理截断。"""
+        return self.executor.execute_batch(
+            tool_calls=tool_calls,
+            abort_event=self._abort_event,
+            emit=self._emit,
+        )
